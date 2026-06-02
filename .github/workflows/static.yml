@@ -14,6 +14,6 @@ jobs:
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: FinanceKey-Pro
+          publish_dir: .
           publish_branch: gh-pages
           keep_files: false
