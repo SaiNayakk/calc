@@ -17,7 +17,7 @@ A mobile-first financial calculator web app inspired by classic professional cal
 Open `index.html` in your browser, or use a local static server:
 
 ```bash
-cd "c:\Users\sai34\Desktop\Projects\FinanceKey-Pro"
+cd "Projects\FinanceKey-Pro"
 python -m http.server 8000
 ```
 
