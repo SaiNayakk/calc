@@ -12,6 +12,9 @@ const state = {
   memory: 0,
   mode: 'BASIC',
   second: false,
+  inv: false,
+  hyp: false,
+  cptMode: false,
   tvm: { N: 0, IY: 0, PV: 0, PMT: 0, FV: 0, PY: 1, BGN: false },
   cashflows: [],
   lastCptTarget: null,
@@ -19,10 +22,60 @@ const state = {
   stats: [],
 };
 
+const TVM_STORAGE_KEY = 'financekey_tvm_registers';
+
+function saveTVM() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TVM_STORAGE_KEY, JSON.stringify(state.tvm));
+    }
+  } catch (err) {
+    // Ignore storage write errors in restricted environments
+  }
+}
+
+function loadTVM() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(TVM_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          for (const key of ['N', 'IY', 'PV', 'PMT', 'FV', 'PY']) {
+            if (typeof parsed[key] === 'number' && Number.isFinite(parsed[key])) {
+              state.tvm[key] = parsed[key];
+            }
+          }
+          if (typeof parsed.BGN === 'boolean') {
+            state.tvm.BGN = parsed.BGN;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    // Ignore storage parse errors
+  }
+}
+
+function updateAnnunciators() {
+  const ann2nd = document.getElementById('ann-2nd');
+  const annBgn = document.getElementById('ann-bgn');
+  const annInv = document.getElementById('ann-inv');
+  const annHyp = document.getElementById('ann-hyp');
+  const annCpt = document.getElementById('ann-cpt');
+
+  if (ann2nd) ann2nd.classList.toggle('active', Boolean(state.second));
+  if (annBgn) annBgn.classList.toggle('active', Boolean(state.tvm.BGN));
+  if (annInv) annInv.classList.toggle('active', Boolean(state.inv));
+  if (annHyp) annHyp.classList.toggle('active', Boolean(state.hyp));
+  if (annCpt) annCpt.classList.toggle('active', Boolean(state.cptMode));
+}
+
 function updateDisplay() {
   displayEl.textContent = state.current;
   storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
   modeEl.textContent = `Mode: ${state.mode}`;
+  updateAnnunciators();
 }
 
 function setStatus(message) {
@@ -58,6 +111,11 @@ function clearAll() {
   state.cashflows = [];
   state.stats = [];
   state.lastCptTarget = null;
+  state.cptMode = false;
+  state.inv = false;
+  state.hyp = false;
+  const invKeyEl = document.getElementById('invKey');
+  if (invKeyEl) invKeyEl.classList.remove('active');
   setStatus('Cleared');
   updateDisplay();
 }
@@ -71,6 +129,7 @@ function clearEntry() {
 
 function clearTVM() {
   state.tvm = { N: 0, IY: 0, PV: 0, PMT: 0, FV: 0, PY: state.tvm.PY, BGN: state.tvm.BGN };
+  saveTVM();
   setStatus('TVM cleared');
   updateDisplay();
 }
@@ -86,6 +145,7 @@ function clearWork() {
 
 function toggleBGN() {
   state.tvm.BGN = !state.tvm.BGN;
+  saveTVM();
   setStatus(`BGN ${state.tvm.BGN ? 'enabled' : 'disabled'}`);
   updateDisplay();
 }
@@ -94,6 +154,7 @@ function setPaymentPerYear() {
   const value = parseFloat(state.current);
   state.tvm.PY = Number.isFinite(value) && value > 0 ? value : 1;
   state.waitingForOperand = true;
+  saveTVM();
   setStatus(`P/Y set to ${state.tvm.PY}`);
   updateDisplay();
 }
@@ -154,7 +215,7 @@ function handleEquals() {
 }
 
 function round(value) {
-  return Math.round(value * 1e12) / 1e12;
+  return Math.round((value + Number.EPSILON) * 1e10) / 1e10;
 }
 
 function memoryAction(type) {
@@ -185,9 +246,9 @@ function specialFunction(name) {
   } else if (name === 'percent') {
     result = value / 100;
     setStatus('Percent');
-  } else if (name === 'inv') {
+  } else if (name === 'inv' || name === 'reciprocal') {
     result = value === 0 ? 0 : 1 / value;
-    setStatus('Inverse');
+    setStatus('Inverse (1/x)');
   } else if (name === 'square') {
     result = value * value;
     setStatus('Square');
@@ -210,14 +271,38 @@ function specialFunction(name) {
     result = factorial(value);
     setStatus('Factorial');
   } else if (name === 'sin') {
-    result = Math.sin((value * Math.PI) / 180);
-    setStatus('SIN');
+    if (state.inv) {
+      result = Math.asin(value) * (180 / Math.PI);
+      setStatus('SIN inverse');
+      state.inv = false;
+      const invKeyEl = document.getElementById('invKey');
+      if (invKeyEl) invKeyEl.classList.remove('active');
+    } else {
+      result = Math.sin((value * Math.PI) / 180);
+      setStatus('SIN');
+    }
   } else if (name === 'cos') {
-    result = Math.cos((value * Math.PI) / 180);
-    setStatus('COS');
+    if (state.inv) {
+      result = Math.acos(value) * (180 / Math.PI);
+      setStatus('COS inverse');
+      state.inv = false;
+      const invKeyEl = document.getElementById('invKey');
+      if (invKeyEl) invKeyEl.classList.remove('active');
+    } else {
+      result = Math.cos((value * Math.PI) / 180);
+      setStatus('COS');
+    }
   } else if (name === 'tan') {
-    result = Math.tan((value * Math.PI) / 180);
-    setStatus('TAN');
+    if (state.inv) {
+      result = Math.atan(value) * (180 / Math.PI);
+      setStatus('TAN inverse');
+      state.inv = false;
+      const invKeyEl = document.getElementById('invKey');
+      if (invKeyEl) invKeyEl.classList.remove('active');
+    } else {
+      result = Math.tan((value * Math.PI) / 180);
+      setStatus('TAN');
+    }
   } else if (name === 'asin') {
     result = Math.asin(value) * (180 / Math.PI);
     setStatus('SIN inverse');
@@ -270,6 +355,7 @@ function setTVMVariable(variable) {
   state.tvm[variable] = round(value);
   state.lastCptTarget = variable;
   state.waitingForOperand = true;
+  saveTVM();
   setStatus(`${variable} set to ${state.tvm[variable]}`);
   updateDisplay();
 }
@@ -301,7 +387,9 @@ function computeTVMTarget(variable) {
     result = 0;
   }
   state.tvm[variable] = round(result);
+  state.cptMode = false;
   state.current = String(state.tvm[variable]);
+  saveTVM();
   setStatus(`Computed ${variable}`);
   updateDisplay();
 }
@@ -309,6 +397,7 @@ function computeTVMTarget(variable) {
 function handleCPT() {
   state.waitingForOperand = true;
   state.lastCptTarget = null;
+  state.cptMode = true;
   state.mode = 'TVM';
   setStatus('Press N, I/Y, PV, PMT or FV to compute');
   updateDisplay();
@@ -477,6 +566,12 @@ function handleSystem(command) {
     case 'bgn':
       toggleBGN();
       break;
+    case 'hyp':
+      toggleHyp();
+      break;
+    case 'inv':
+      toggleInv();
+      break;
     case 'py':
       setPaymentPerYear();
       break;
@@ -498,6 +593,21 @@ function toggleSecond() {
   state.second = !state.second;
   secondKey.classList.toggle('active', state.second);
   setStatus(state.second ? '2ND enabled' : '2ND disabled');
+  updateDisplay();
+}
+
+function toggleInv() {
+  state.inv = !state.inv;
+  const invKeyEl = document.getElementById('invKey');
+  if (invKeyEl) invKeyEl.classList.toggle('active', state.inv);
+  setStatus(state.inv ? 'INV enabled' : 'INV disabled');
+  updateDisplay();
+}
+
+function toggleHyp() {
+  state.hyp = !state.hyp;
+  setStatus(state.hyp ? 'HYP enabled' : 'HYP disabled');
+  updateDisplay();
 }
 
 function handleControl(action, value) {
@@ -510,6 +620,7 @@ function handleControl(action, value) {
   if (action === 'equals') return handleEquals();
   if (action === 'special') return specialFunction(value);
   if (action === 'toggle-second') return toggleSecond();
+  if (action === 'toggle-inv') return toggleInv();
   if (action === 'status') {
     setStatus(value);
     return;
@@ -596,4 +707,37 @@ document.getElementById('buttonGrid').addEventListener('click', (event) => {
   handleControl(action, value);
 });
 
+window.addEventListener('keydown', (event) => {
+  const active = document.activeElement;
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable)) {
+    return;
+  }
+  if (event.ctrlKey || event.altKey || event.metaKey) {
+    return;
+  }
+
+  const key = event.key;
+
+  if (key >= '0' && key <= '9') {
+    event.preventDefault();
+    inputDigit(key);
+  } else if (key === '.') {
+    event.preventDefault();
+    inputDecimal();
+  } else if (key === '+' || key === '-' || key === '*' || key === '/') {
+    event.preventDefault();
+    applyOperator(key);
+  } else if (key === 'Enter' || key === '=') {
+    event.preventDefault();
+    handleEquals();
+  } else if (key === 'Backspace') {
+    event.preventDefault();
+    backspace();
+  } else if (key === 'Escape') {
+    event.preventDefault();
+    clearAll();
+  }
+});
+
+loadTVM();
 updateDisplay();
