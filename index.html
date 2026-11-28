@@ -17,7 +17,11 @@
 
         <div class="screen-panel">
           <div class="screen-ledges" aria-hidden="true">
-            <span>2ND</span><span>BGN</span><span>INV</span><span>HYP</span><span>COMPUTE</span>
+            <span id="ann-2nd" class="annunciator">2ND</span>
+            <span id="ann-bgn" class="annunciator">BGN</span>
+            <span id="ann-inv" class="annunciator">INV</span>
+            <span id="ann-hyp" class="annunciator">HYP</span>
+            <span id="ann-cpt" class="annunciator">COMPUTE</span>
           </div>
           <div class="screen-main" id="display">0</div>
           <div class="screen-values" id="storedValues">N=0 I/Y=0 PV=0 PMT=0 FV=0</div>
@@ -94,7 +98,7 @@
           <button class="key function-key" data-action="special" data-value="square">
             <span class="label-primary">x<sup>2</sup></span>
           </button>
-          <button class="key function-key" data-action="special" data-value="inv" data-second-action="status" data-second-value="HYP mode">
+          <button class="key function-key" data-action="special" data-value="inv" id="key-reciprocal">
             <span class="label-primary">1/x</span>
           </button>
           <button class="key operator-key" data-action="operator" data-value="/" data-second-action="special" data-second-value="rand">
@@ -102,7 +106,7 @@
             <span class="label-primary">&divide;</span>
           </button>
 
-          <button class="key function-key" data-action="special" data-value="inv">
+          <button class="key function-key" data-action="toggle-inv" data-second-action="system" data-second-value="hyp" id="invKey">
             <span class="label-secondary">HYP</span>
             <span class="label-primary">INV</span>
           </button>
@@ -166,7 +170,6 @@
           </button>
 
           <button class="key function-key" data-action="memory" data-value="mrc">
-            <span class="label-secondary">RCL</span>
             <span class="label-primary">RCL</span>
           </button>
           <button class="key number-key" data-action="digit" data-value="1">

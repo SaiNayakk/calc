@@ -1,3 +1,19 @@
+@font-face {
+  font-family: 'DSEG7 Classic';
+  src: url('https://cdn.jsdelivr.net/npm/dseg@0.46.0/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'DSEG7 Classic';
+  src: url('https://cdn.jsdelivr.net/npm/dseg@0.46.0/fonts/DSEG7-Classic/DSEG7Classic-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --case: #151718;
@@ -119,20 +135,37 @@ button {
   text-align: center;
 }
 
+.annunciator {
+  opacity: 0.18;
+  color: #1a2420;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  user-select: none;
+}
+
+.annunciator.active {
+  opacity: 1;
+  color: #0b120f;
+  font-weight: 900;
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
 .screen-main {
-  min-height: 34px;
+  min-height: 38px;
   margin-top: 2px;
   color: #111816;
-  font-family: "Courier New", monospace;
-  font-size: clamp(1.5rem, 8.8vw, 2.55rem);
+  font-family: "DSEG7 Classic", "Courier New", monospace;
+  font-size: clamp(1.4rem, 8.5vw, 2.45rem);
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.1;
   text-align: right;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
 }
 
 .screen-values,
