@@ -215,7 +215,7 @@ function handleEquals() {
 }
 
 function round(value) {
-  return Math.round(value * 1e12) / 1e12;
+  return Math.round((value + Number.EPSILON) * 1e10) / 1e10;
 }
 
 function memoryAction(type) {
