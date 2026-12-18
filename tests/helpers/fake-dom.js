@@ -250,10 +250,42 @@ function createHarness(initialStorage = {}) {
       'CLR WORK': { secondValue: 'clrwork' },
       DATA: { secondValue: 'data' },
       STAT: { secondValue: 'stats' },
+      AMORT: { secondValue: 'amort' },
+      DEPR: { secondValue: 'dep' },
+      BOND: { secondValue: 'bond' },
+      DATE: { secondValue: 'date' },
+      BRKEVN: { secondValue: 'breakeven' },
+      PROFIT: { secondValue: 'profit' },
+      'Δ%': { secondValue: 'pctchange' },
+      ICONV: { secondValue: 'iconv' },
+      MEM: { secondValue: 'mem' },
+      FORMAT: { secondValue: 'format' },
+      RESET: { secondValue: 'reset' },
       'CE/C': { action: 'system', value: 'clear-entry' },
       '+/-': { action: 'sign' },
     };
-    const secondKeys = ['P/Y', 'C/Y', 'BGN', 'CLR TVM', 'QUIT', 'SET', 'CLR WORK', 'DATA', 'STAT'];
+    const secondKeys = [
+      'P/Y',
+      'C/Y',
+      'BGN',
+      'CLR TVM',
+      'QUIT',
+      'SET',
+      'CLR WORK',
+      'DATA',
+      'STAT',
+      'AMORT',
+      'DEPR',
+      'BOND',
+      'DATE',
+      'BRKEVN',
+      'PROFIT',
+      'Δ%',
+      'ICONV',
+      'MEM',
+      'FORMAT',
+      'RESET',
+    ];
     if (secondKeys.includes(label)) {
       clickButton(findButton(map['2ND']));
       clickButton(findButton(map[label]));

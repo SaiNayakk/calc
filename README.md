@@ -10,9 +10,27 @@ A static, dependency-free financial calculator web app styled after a BA II Plus
 - **Display Format & Reset**: `2ND` `FORMAT` (`2ND` `.`) configures `DEC` (`0`–`8` fixed decimal places, or `9` for floating up to 10 decimals, default `9`) persisted in `localStorage` while keeping full internal precision; `2ND` `RESET` (`2ND` `+/−`, confirmed with `ENTER`) clears all TVM, memory, worksheet, and `localStorage` state.
 - **Time Value of Money (TVM)**: `N`, `I/Y`, `PV`, `PMT`, `FV`, `CPT`, `2ND` `xP/Y` (multiplies display by `P/Y`), `2ND` `P/Y`, `2ND` `C/Y`, `2ND` `BGN`, and `2ND` `CLR TVM` backed by `lib/tvm.js`, with `localStorage` persistence (`financekey_tvm_registers`) and display annunciators (`2ND`, `BGN`, `INV`, `HYP`, `COMPUTE`).
 
-### Worksheets Status
+### Worksheets
 
-The calculation modules in `lib/` implement full engines for cash flows, statistics, and financial worksheets, and those modules are covered by unit tests. On the calculator UI itself, the worksheets for **cash flow, stats, amortization, depreciation, bonds, dates, breakeven, and profit** are currently **being connected to the keypad**.
+All financial, cash flow, statistics, and system worksheets are connected to the keypad (`↑` / `↓` navigate rows, `ENTER` stores inputs, `2ND` `SET` cycles choice rows, `CPT` solves computed rows, `2ND` `CLR WORK` resets the active worksheet, and `2ND` `QUIT` exits):
+
+| Worksheet | Key | Rows & Usage |
+| --- | --- | --- |
+| **Cash Flow** | `CF`, `NPV`, `IRR` | `CF`: `CF0`, `C01`–`C32`, `F01`–`F32`; `NPV`: `I`, `NPV`, `NFV`, `PB`, `DPB`; `IRR`: `IRR`, `RI`, `MIRR` |
+| **Statistics** | `2ND` `DATA` (`7`), `2ND` `STAT` (`8`) | `DATA`: `X01`/`Y01`... pairs; `STAT`: `MODE` (`LIN`, `LN`, `EXP`, `PWR`, `1-V`), `n`, `x̄`, `Sx`, `σx`, `ȳ`, `Sy`, `σy`, `a`, `b`, `r`, `X'`, `Y'` |
+| **Amortization** | `2ND` `AMORT` (`PV`) | `P1` (default `1`), `P2` (default `P/Y`), `BAL`, `PRN`, `INT` using TVM registers (`I/Y`, `P/Y`, `C/Y`, `PV`, `PMT`, `BGN`; computes `PMT` via TVM if `0`) |
+| **Depreciation** | `2ND` `DEPR` (`4`) | `METHOD` (`SL`, `SYD`, `DB`, `DBX`), `LIFE`, `M01` (start month `1`–`12`), `CST`, `SAL`, `YR`, `DB%` (for `DB`/`DBX`), `DEP`, `RBV`, `RDV` |
+| **Bond** | `2ND` `BOND` (`9`) | `SDT`, `CPN`, `RDT`, `RV` (default `100`), `DAY` (`ACT`/`360`), `FREQ` (`2/Y`/`1/Y`), `YLD`, `PRI` (enter one, `CPT` the other), `AI` |
+| **Date** | `2ND` `DATE` (`1`) | `DT1`, `DT2`, `DBD` (`CPT` days between dates, or `CPT` `DT2` from `DT1` + `DBD`), `DAY` (`ACT`/`360`) |
+| **Breakeven** | `2ND` `BRKEVN` (`6`) | `FC`, `VC`, `P`, `PFT`, `Q` (`CPT` any one from the other four) |
+| **Profit Margin** | `2ND` `PROFIT` (`3`) | `CST`, `SEL`, `MAR` (`CPT` any one from the other two) |
+| **Percent Change** | `2ND` `Δ%` (`5`) | `OLD`, `NEW`, `%CH`, `#PD` (`CPT` any one from the other three) |
+| **Interest Conversion** | `2ND` `ICONV` (`2`) | `NOM`, `EFF`, `C/Y` (`CPT` `NOM` or `EFF`) |
+| **Memory & Format** | `2ND` `MEM` (`0`), `2ND` `FORMAT` (`.`) | `MEM`: `M0`–`M9`; `FORMAT`: `DEC` (`0`–`8` fixed, `9` floating) |
+
+#### Date Format (`MM.DDYY`)
+
+`BOND` (`SDT`, `RDT`) and `DATE` (`DT1`, `DT2`) enter and display dates in BA II Plus `MM.DDYY` format (for example, `12.3125` = Dec 31, 2025 and `01.0124` = Jan 1, 2024). Two-digit years `50`–`99` map to `1950`–`1999`, and `00`–`49` map to `2000`–`2049`.
 
 ## Financial Conventions
 
@@ -92,19 +110,24 @@ This runs `node --test tests/*.test.js` across the calculation libraries and the
 ├── app.js                       # UI state, keypad/keyboard handlers, display rendering
 ├── ui/
 │   ├── worksheet.js             # Worksheet framework plus CF, NPV, IRR, DATA, and STAT worksheets
-│   └── worksheets-system.js     # System worksheets (MEM and FORMAT)
+│   ├── worksheets-system.js     # System worksheets (MEM and FORMAT)
+│   └── worksheets-finance.js    # Financial worksheets (AMORT, DEPR, BOND, DATE, BRKEVN, PROFIT, Δ%, ICONV)
 ├── lib/
 │   ├── tvm.js                   # TVM solver (solve, periodicRate, effectiveRate, nominalRate, residual, normalize)
 │   ├── cashflow.js              # Cash flow engine (expand, npv, irr, nfv, payback, discountedPayback, mirr)
 │   ├── stats.js                 # Statistics & regression (oneVar, twoVar, regress, predictY, predictX)
 │   └── worksheets.js            # Worksheets (amortize, schedule, depreciate, bondPrice, bondYield, dateDiff, addDays, breakeven, solveBreakeven, profitMargin, percentChange)
 ├── tests/
+│   ├── helpers/
+│   │   └── fake-dom.js          # Fake-DOM keypad test harness
 │   ├── smoke.test.js            # Syntax smoke check for app.js
 │   ├── tvm.test.js              # TVM library unit tests
 │   ├── cashflow.test.js         # Cash flow library unit tests
 │   ├── stats.test.js            # Statistics library unit tests
 │   ├── worksheets.test.js       # Worksheet library unit tests
 │   ├── ui-tvm.test.js           # Fake-DOM TVM keypad integration tests
+│   ├── ui-worksheets.test.js    # Fake-DOM CF/NPV/IRR/DATA/STAT worksheet tests
+│   ├── ui-finance-worksheets.test.js # Fake-DOM financial worksheet tests
 │   └── ui-keypad.test.js        # Fake-DOM keypad & keyboard QA tests
 └── .github/workflows/
     ├── test.yml                 # Runs npm test on pull requests and pushes to main
