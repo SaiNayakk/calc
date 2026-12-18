@@ -63,11 +63,11 @@
           <button class="key function-key" data-action="func" data-value="irr">
             <span class="label-primary">IRR</span>
           </button>
-          <button class="key function-key arrow-key" data-action="status" data-value="Right arrow">
+          <button class="key function-key arrow-key" data-action="edit" data-value="backspace">
             <span class="label-primary">&rarr;</span>
           </button>
 
-          <button class="key tvm-key" data-action="func" data-value="n" data-second-action="status" data-second-value="xP/Y mode">
+          <button class="key tvm-key" data-action="func" data-value="n" data-second-action="func" data-second-value="xpy">
             <span class="label-secondary">xP/Y</span>
             <span class="label-primary">N</span>
           </button>
@@ -88,7 +88,7 @@
             <span class="label-primary">FV</span>
           </button>
 
-          <button class="key function-key" data-action="special" data-value="percent" data-second-action="status" data-second-value="K mode">
+          <button class="key function-key" data-action="special" data-value="percent" data-second-action="func" data-second-value="k">
             <span class="label-secondary">K</span>
             <span class="label-primary">%</span>
           </button>
@@ -111,11 +111,11 @@
             <span class="label-secondary">HYP</span>
             <span class="label-primary">INV</span>
           </button>
-          <button class="key function-key" data-action="status" data-value="Open parenthesis" data-second-action="special" data-second-value="sin">
+          <button class="key function-key" data-action="paren" data-value="open" data-second-action="special" data-second-value="sin">
             <span class="label-secondary">SIN</span>
             <span class="label-primary">(</span>
           </button>
-          <button class="key function-key" data-action="status" data-value="Close parenthesis" data-second-action="special" data-second-value="cos">
+          <button class="key function-key" data-action="paren" data-value="close" data-second-action="special" data-second-value="cos">
             <span class="label-secondary">COS</span>
             <span class="label-primary">)</span>
           </button>
@@ -144,7 +144,7 @@
             <span class="label-secondary">BOND</span>
             <span class="label-primary">9</span>
           </button>
-          <button class="key operator-key" data-action="operator" data-value="-" data-second-action="special" data-second-value="npr">
+          <button class="key operator-key" data-action="operator" data-value="-" data-second-action="operator" data-second-value="npr">
             <span class="label-secondary">nPr</span>
             <span class="label-primary">&minus;</span>
           </button>
@@ -165,7 +165,7 @@
             <span class="label-secondary">BRKEVN</span>
             <span class="label-primary">6</span>
           </button>
-          <button class="key operator-key" data-action="operator" data-value="+" data-second-action="special" data-second-value="ncr">
+          <button class="key operator-key" data-action="operator" data-value="+" data-second-action="operator" data-second-value="ncr">
             <span class="label-secondary">nCr</span>
             <span class="label-primary">+</span>
           </button>
@@ -194,15 +194,15 @@
             <span class="label-secondary">CLR WORK</span>
             <span class="label-primary">CE/C</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="0">
+          <button class="key number-key" data-action="digit" data-value="0" data-second-action="system" data-second-value="mem">
             <span class="label-secondary">MEM</span>
             <span class="label-primary">0</span>
           </button>
-          <button class="key number-key" data-action="decimal">
+          <button class="key number-key" data-action="decimal" data-second-action="system" data-second-value="format">
             <span class="label-secondary">FORMAT</span>
             <span class="label-primary">.</span>
           </button>
-          <button class="key number-key" data-action="sign">
+          <button class="key number-key" data-action="sign" data-second-action="system" data-second-value="reset">
             <span class="label-secondary">RESET</span>
             <span class="label-primary">+/&minus;</span>
           </button>
@@ -214,6 +214,7 @@
   <script src="lib/cashflow.js"></script>
   <script src="lib/stats.js"></script>
   <script src="ui/worksheet.js"></script>
+  <script src="ui/worksheets-system.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -4,10 +4,11 @@ A static, dependency-free financial calculator web app styled after a BA II Plus
 
 ## Working Features
 
-- **Basic & Chained Arithmetic**: `+`, `-`, `×`, `÷`, `=`, `ENTER`, `+/−`, `.` (with duplicate-dot prevention), backspace (`↑`), `CE/C` (clears the current entry while keeping pending operations), `ON/OFF` and `2ND` `QUIT` (clear all), and `2ND` `ANS`. Operations evaluate left-to-right in chain mode (for example, `2 + 3 × 4 = 20`).
-- **Scientific & Utility Keys**: `%`, `√x`, `x²`, `1/x`, `LN`, `2ND` `eˣ`, `y^x`, degree-mode `2ND` `SIN` / `COS` / `TAN` with `INV` inverse trig (`arcsin`, `arccos`, `arctan`), `2ND` `x!`, `2ND` `ROUND`, and `2ND` `RAND`.
-- **Memory**: Single-register store and recall via `STO` and `RCL`.
-- **Time Value of Money (TVM)**: `N`, `I/Y`, `PV`, `PMT`, `FV`, `CPT`, `2ND` `P/Y`, `2ND` `C/Y`, `2ND` `BGN`, and `2ND` `CLR TVM` backed by `lib/tvm.js`, with `localStorage` persistence (`financekey_tvm_registers`) and display annunciators (`2ND`, `BGN`, `INV`, `HYP`, `COMPUTE`).
+- **Basic & Chained Arithmetic**: `+`, `-`, `×`, `÷`, `=`, `ENTER`, `+/−`, `.` (with duplicate-dot prevention), parentheses `(` and `)` (up to 15 nesting levels), backspace (`→` and `↑`), `CE/C` (clears the current entry while keeping pending operations), `ON/OFF` and `2ND` `QUIT` (clear all), `2ND` `K` (constant operation repeated on `=`), and `2ND` `ANS`. Operations evaluate left-to-right in chain mode (for example, `2 + 3 × 4 = 20`, `2 × ( 3 + 4 ) = 14`), and domain/overflow errors display `Error` (cleared on the next key).
+- **Scientific & Utility Keys**: `%`, `√x`, `x²`, `1/x`, `LN`, `2ND` `eˣ`, `y^x`, degree-mode `2ND` `SIN` / `COS` / `TAN` with `INV` inverse trig (`arcsin`, `arccos`, `arctan`), `2ND` `HYP` hyperbolic functions (`sinh`, `cosh`, `tanh`, and `INV`+`HYP` inverses), binary `2ND` `nPr` and `2ND` `nCr`, `2ND` `x!` (integers `0`–`69`), `2ND` `ROUND`, and `2ND` `RAND`.
+- **Memory (`M0`–`M9`)**: 10 persistent memory registers accessed via `STO` `0`–`9`, `RCL` `0`–`9`, and the `2ND` `MEM` (`2ND` `0`) worksheet.
+- **Display Format & Reset**: `2ND` `FORMAT` (`2ND` `.`) configures `DEC` (`0`–`8` fixed decimal places, or `9` for floating up to 10 decimals, default `9`) persisted in `localStorage` while keeping full internal precision; `2ND` `RESET` (`2ND` `+/−`, confirmed with `ENTER`) clears all TVM, memory, worksheet, and `localStorage` state.
+- **Time Value of Money (TVM)**: `N`, `I/Y`, `PV`, `PMT`, `FV`, `CPT`, `2ND` `xP/Y` (multiplies display by `P/Y`), `2ND` `P/Y`, `2ND` `C/Y`, `2ND` `BGN`, and `2ND` `CLR TVM` backed by `lib/tvm.js`, with `localStorage` persistence (`financekey_tvm_registers`) and display annunciators (`2ND`, `BGN`, `INV`, `HYP`, `COMPUTE`).
 
 ### Worksheets Status
 
@@ -48,9 +49,11 @@ Pressing `2ND` `PMT` (`BGN`) toggles between end-of-period payments (`BGN=OFF`, 
 | `0`–`9` | Digit entry |
 | `.` | Decimal point |
 | `+`, `-`, `*`, `/` | Arithmetic operators |
-| `Enter` or `=` | Compute result (`=`) |
-| `Backspace` | Delete last entered character |
-| `Escape` | Clear all (`clearAll`) |
+| `(`, `)` | Open / close parentheses |
+| `Enter` or `=` | Compute result (`=`) / confirm (`ENTER`) |
+| `Backspace` or `ArrowRight` | Delete last entered character |
+| `ArrowUp`, `ArrowDown` | Navigate worksheet rows |
+| `Escape` | Close worksheet (`QUIT`) or clear all (`clearAll`) |
 
 Keyboard shortcuts are ignored when a modifier key (`Ctrl`, `Alt`, `Meta`) is held or when focus is inside an editable form field.
 
@@ -87,6 +90,9 @@ This runs `node --test tests/*.test.js` across the calculation libraries and the
 ├── index.html                   # Calculator markup and keypad definitions
 ├── styles.css                   # Responsive calculator styling
 ├── app.js                       # UI state, keypad/keyboard handlers, display rendering
+├── ui/
+│   ├── worksheet.js             # Worksheet framework plus CF, NPV, IRR, DATA, and STAT worksheets
+│   └── worksheets-system.js     # System worksheets (MEM and FORMAT)
 ├── lib/
 │   ├── tvm.js                   # TVM solver (solve, periodicRate, effectiveRate, nominalRate, residual, normalize)
 │   ├── cashflow.js              # Cash flow engine (expand, npv, irr, nfv, payback, discountedPayback, mirr)

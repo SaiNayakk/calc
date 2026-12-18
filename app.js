@@ -6,10 +6,15 @@ const secondKey = document.getElementById('secondKey');
 
 const state = {
   current: '0',
+  currentValue: null,
   waitingForOperand: false,
   operator: null,
   previous: null,
-  memory: 0,
+  parenStack: [],
+  constant: null,
+  lastBinaryOp: null,
+  pendingMemory: null,
+  pendingReset: false,
   mode: 'BASIC',
   second: false,
   inv: false,
@@ -24,6 +29,7 @@ const state = {
   lastAnswer: 0,
 };
 
+const MAX_PAREN_DEPTH = 15;
 const TVM_STORAGE_KEY = 'financekey_tvm_registers';
 const WORKSHEETS_STORAGE_KEY = 'financekey_worksheets_data';
 
@@ -34,6 +40,8 @@ const WORKSHEET_TRIGGERS = {
   irr: 'IRR',
   data: 'DATA',
   stats: 'STAT',
+  mem: 'MEM',
+  format: 'FORMAT',
 };
 
 let cptFlashTimer = null;
@@ -175,9 +183,59 @@ function updateAnnunciators() {
   if (annCpt) annCpt.classList.toggle('active', Boolean(state.cptMode || state.cptFlash));
 }
 
-function formatWorksheetValue(value) {
+function getDecimalPlaces() {
+  const fmt = state.worksheets && state.worksheets.format;
+  if (fmt && Number.isInteger(fmt.dec) && fmt.dec >= 0 && fmt.dec <= 9) {
+    return fmt.dec;
+  }
+  return 9;
+}
+
+function formatDisplayNumber(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 'Error';
+  }
+  const dec = getDecimalPlaces();
+  if (dec === 9) {
+    const rounded = round(value);
+    return String(Object.is(rounded, -0) ? 0 : rounded);
+  }
+  if (Math.abs(value) >= 1e21) {
+    return value.toExponential(Math.min(dec, 9));
+  }
+  const factor = Math.pow(10, dec);
+  const sign = value < 0 ? -1 : 1;
+  const absRounded = Math.round((Math.abs(value) + Number.EPSILON) * factor) / factor;
+  const clean = absRounded === 0 ? 0 : sign * absRounded;
+  return clean.toFixed(dec);
+}
+
+function getCurrentNumber() {
+  if (state.currentValue !== null && typeof state.currentValue === 'number') {
+    return state.currentValue;
+  }
+  return parseFloat(state.current);
+}
+
+function setCurrentNumeric(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    triggerError('Math error');
+    return false;
+  }
+  const formatted = formatDisplayNumber(value);
+  if (formatted === 'Error') {
+    triggerError('Math error');
+    return false;
+  }
+  state.currentValue = value;
+  state.current = formatted;
+  return true;
+}
+
+function formatWorksheetValue(value, row) {
   if (typeof value === 'string') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return String(round(value));
+  if (row && row.rawDisplay) return String(value);
+  if (typeof value === 'number' && Number.isFinite(value)) return formatDisplayNumber(value);
   return '0';
 }
 
@@ -199,6 +257,14 @@ function getActiveWorksheetContext() {
 }
 
 function updateDisplay() {
+  if (state.pendingReset) {
+    displayEl.textContent = 'RST ?';
+    displayEl.classList.remove('worksheet-display');
+    storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
+    modeEl.textContent = 'Mode: RESET';
+    updateAnnunciators();
+    return;
+  }
   const ctx = !state.error ? getActiveWorksheetContext() : null;
   if (state.error) {
     displayEl.textContent = 'Error';
@@ -212,12 +278,17 @@ function updateDisplay() {
       modeEl.textContent = `Mode: ${state.mode}`;
     }
   } else if (ctx) {
-    const valStr = state.worksheet.dirty ? state.worksheet.entry : formatWorksheetValue(ctx.row.get());
+    const valStr = state.worksheet.dirty ? state.worksheet.entry : formatWorksheetValue(ctx.row.get(), ctx.row);
     displayEl.textContent = `${ctx.row.label}= ${valStr}`;
     displayEl.classList.add('worksheet-display');
     storedEl.textContent = `${ctx.def.title} Row ${state.worksheet.rowIndex + 1}/${ctx.rows.length}`;
     modeEl.textContent = `Mode: ${ctx.def.title}`;
   } else {
+    if (state.current === 'NaN' || state.current === 'Infinity' || state.current === '-Infinity') {
+      state.error = true;
+      state.current = 'Error';
+      state.currentValue = null;
+    }
     displayEl.textContent = state.current;
     displayEl.classList.remove('worksheet-display');
     storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
@@ -232,8 +303,14 @@ function triggerError(message) {
   clearCptFlash();
   state.lastCptTarget = null;
   state.waitingForOperand = true;
+  state.pendingMemory = null;
+  state.pendingReset = false;
   if (!state.worksheet) {
     state.current = 'Error';
+    state.currentValue = null;
+    state.previous = null;
+    state.operator = null;
+    state.parenStack = [];
   }
   setStatus(message);
   updateDisplay();
@@ -248,6 +325,7 @@ function clearError() {
     state.waitingForOperand = true;
   } else {
     state.current = '0';
+    state.currentValue = null;
     state.waitingForOperand = false;
   }
   setStatus('Ready');
@@ -269,6 +347,8 @@ function openWorksheet(id) {
   clearCptFlash();
   state.error = false;
   state.cptMode = false;
+  state.pendingMemory = null;
+  state.pendingReset = false;
   state.waitingForOperand = true;
   state.worksheet = { id: def.id, rowIndex: 0, entry: '', dirty: false };
   state.mode = def.title;
@@ -283,6 +363,7 @@ function closeWorksheet() {
   state.worksheet = null;
   state.mode = 'BASIC';
   state.current = '0';
+  state.currentValue = null;
   state.waitingForOperand = true;
   setStatus('Worksheet closed');
   updateDisplay();
@@ -328,7 +409,7 @@ function enterWorksheetValue() {
   state.worksheet.dirty = false;
   state.waitingForOperand = true;
   saveWorksheets();
-  setStatus(`${row.label} set to ${formatWorksheetValue(row.get())}`);
+  setStatus(`${row.label} set to ${formatWorksheetValue(row.get(), row)}`);
   updateDisplay();
 }
 
@@ -409,6 +490,7 @@ function inputDigit(digit) {
     updateDisplay();
     return;
   }
+  state.currentValue = null;
   if (state.waitingForOperand || state.current === '0') {
     state.current = digit;
     state.waitingForOperand = false;
@@ -435,6 +517,7 @@ function inputDecimal() {
     updateDisplay();
     return;
   }
+  state.currentValue = null;
   if (state.waitingForOperand) {
     state.current = '0.';
     state.waitingForOperand = false;
@@ -447,8 +530,14 @@ function inputDecimal() {
 function clearAll() {
   clearCptFlash();
   state.current = '0';
+  state.currentValue = null;
   state.previous = null;
   state.operator = null;
+  state.parenStack = [];
+  state.constant = null;
+  state.lastBinaryOp = null;
+  state.pendingMemory = null;
+  state.pendingReset = false;
   state.waitingForOperand = false;
   state.worksheet = null;
   state.mode = 'BASIC';
@@ -477,6 +566,7 @@ function clearEntry() {
     return;
   }
   state.current = '0';
+  state.currentValue = null;
   state.waitingForOperand = false;
   setStatus('Entry cleared');
   updateDisplay();
@@ -513,6 +603,7 @@ function clearWork() {
   }
   saveWorksheets();
   state.current = '0';
+  state.currentValue = null;
   state.waitingForOperand = true;
   setStatus('Work memory cleared');
   updateDisplay();
@@ -526,7 +617,7 @@ function toggleBGN() {
 }
 
 function setPaymentPerYear() {
-  const value = parseFloat(state.current);
+  const value = getCurrentNumber();
   state.tvm.PY = Number.isFinite(value) && value > 0 ? value : 1;
   state.tvm.CY = state.tvm.PY;
   state.waitingForOperand = true;
@@ -536,7 +627,7 @@ function setPaymentPerYear() {
 }
 
 function setCompoundingPerYear() {
-  const value = parseFloat(state.current);
+  const value = getCurrentNumber();
   state.tvm.CY = Number.isFinite(value) && value > 0 ? value : state.tvm.PY;
   state.waitingForOperand = true;
   saveTVM();
@@ -544,8 +635,83 @@ function setCompoundingPerYear() {
   updateDisplay();
 }
 
+function handleMultiplyPY() {
+  if (state.worksheet) return;
+  const value = getCurrentNumber();
+  const result = value * state.tvm.PY;
+  if (!setCurrentNumeric(result)) return;
+  state.waitingForOperand = true;
+  setStatus(`xP/Y (x ${state.tvm.PY})`);
+  updateDisplay();
+}
+
+function handleKMode() {
+  if (state.worksheet) return;
+  if (state.operator !== null) {
+    const operand = getCurrentNumber();
+    if (!Number.isFinite(operand)) {
+      triggerError('Invalid constant');
+      return;
+    }
+    state.constant = { operator: state.operator, operand };
+    state.previous = null;
+    state.operator = null;
+    state.waitingForOperand = true;
+    setStatus(`K (${state.constant.operator} ${formatDisplayNumber(operand)})`);
+    updateDisplay();
+    return;
+  }
+  if (state.constant !== null) {
+    state.constant = null;
+    setStatus('K mode cleared');
+    updateDisplay();
+    return;
+  }
+  if (state.lastBinaryOp) {
+    state.constant = { operator: state.lastBinaryOp.operator, operand: state.lastBinaryOp.operand };
+    state.waitingForOperand = true;
+    setStatus(`K (${state.constant.operator} ${formatDisplayNumber(state.constant.operand)})`);
+    updateDisplay();
+    return;
+  }
+  setStatus('Enter operator and operand before K');
+}
+
+function startResetPrompt() {
+  state.pendingReset = true;
+  state.pendingMemory = null;
+  state.second = false;
+  secondKey.classList.remove('active');
+  setStatus('Press ENTER to confirm reset');
+  updateDisplay();
+}
+
+function confirmReset() {
+  state.pendingReset = false;
+  state.tvm = { N: 0, IY: 0, PV: 0, PMT: 0, FV: 0, PY: 1, CY: 1, BGN: false };
+  const registry = getWorksheetRegistry();
+  const seenKeys = new Set();
+  for (const def of Object.values(registry)) {
+    const key = getWorksheetStateKey(def);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    state.worksheets[key] = typeof def.initState === 'function' ? def.initState() : {};
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(TVM_STORAGE_KEY);
+      localStorage.removeItem(WORKSHEETS_STORAGE_KEY);
+    }
+  } catch (err) {
+    // Ignore storage removal errors in restricted environments
+  }
+  state.lastAnswer = 0;
+  clearAll();
+  setStatus('Reset complete');
+}
+
 function recallAnswer() {
-  state.current = String(round(state.lastAnswer));
+  if (!setCurrentNumeric(state.lastAnswer)) return;
   state.waitingForOperand = true;
   setStatus('ANS recalled');
   updateDisplay();
@@ -564,7 +730,9 @@ function backspace() {
     return;
   }
   if (state.waitingForOperand) return;
-  state.current = state.current.length > 1 ? state.current.slice(0, -1) : '0';
+  state.currentValue = null;
+  const cur = state.current;
+  state.current = cur.length > 1 && !(cur.length === 2 && cur.startsWith('-')) ? cur.slice(0, -1) : '0';
   updateDisplay();
 }
 
@@ -588,19 +756,82 @@ function toggleSign() {
     updateDisplay();
     return;
   }
+  if (state.currentValue !== null) {
+    if (state.currentValue === 0) return;
+    if (!setCurrentNumeric(-state.currentValue)) return;
+    updateDisplay();
+    return;
+  }
   if (state.current === '0') return;
   state.current = state.current.startsWith('-') ? state.current.slice(1) : `-${state.current}`;
   updateDisplay();
 }
 
+function openParen() {
+  if (state.worksheet) return;
+  if (state.parenStack.length >= MAX_PAREN_DEPTH) {
+    triggerError('Parentheses limit exceeded');
+    return;
+  }
+  state.parenStack.push({
+    previous: state.previous,
+    operator: state.operator,
+  });
+  state.previous = null;
+  state.operator = null;
+  state.current = '0';
+  state.currentValue = null;
+  state.waitingForOperand = true;
+  setStatus(`Open parenthesis (level ${state.parenStack.length})`);
+  updateDisplay();
+}
+
+function evaluateParenFrame() {
+  let value = getCurrentNumber();
+  if (state.operator !== null) {
+    const res = compute(state.operator, state.previous, value);
+    if (res.error) {
+      triggerError(res.error);
+      return false;
+    }
+    value = res.value;
+  }
+  const frame = state.parenStack.pop();
+  state.previous = frame.previous;
+  state.operator = frame.operator;
+  if (!setCurrentNumeric(value)) return false;
+  state.waitingForOperand = true;
+  return true;
+}
+
+function closeParen() {
+  if (state.worksheet) return;
+  if (state.parenStack.length === 0) {
+    setStatus('No open parenthesis');
+    return;
+  }
+  if (!evaluateParenFrame()) return;
+  setStatus(
+    state.parenStack.length > 0
+      ? `Close parenthesis (level ${state.parenStack.length})`
+      : 'Close parenthesis'
+  );
+  updateDisplay();
+}
+
 function applyOperator(operator) {
   if (state.worksheet) return;
-  const value = parseFloat(state.current);
+  const value = getCurrentNumber();
   if (state.previous === null) {
     state.previous = value;
   } else if (state.operator) {
-    state.previous = compute(state.operator, state.previous, value);
-    state.current = String(state.previous);
+    const res = compute(state.operator, state.previous, value);
+    if (res.error) {
+      triggerError(res.error);
+      return;
+    }
+    state.previous = res.value;
+    if (!setCurrentNumeric(res.value)) return;
   }
   state.operator = operator;
   state.waitingForOperand = true;
@@ -608,14 +839,43 @@ function applyOperator(operator) {
   updateDisplay();
 }
 
+function computePower(base, exponent) {
+  if (!Number.isFinite(base) || !Number.isFinite(exponent)) {
+    return { error: 'Math error' };
+  }
+  if (base < 0 && !Number.isInteger(exponent)) {
+    return { error: 'Invalid power for negative base' };
+  }
+  if (base === 0 && exponent < 0) {
+    return { error: 'Division by zero' };
+  }
+  const val = Math.pow(base, exponent);
+  if (!Number.isFinite(val)) {
+    return { error: 'Overflow' };
+  }
+  return { value: val };
+}
+
 function compute(operator, left, right) {
-  if (operator === '+') return left + right;
-  if (operator === '-') return left - right;
-  if (operator === '*') return left * right;
-  if (operator === '/') return right === 0 ? 0 : left / right;
-  if (operator === '^') return Math.pow(left, right);
-  if (operator === 'yx') return Math.pow(right, left);
-  return right;
+  if (!Number.isFinite(left) || !Number.isFinite(right)) {
+    return { error: 'Math error' };
+  }
+  let res;
+  if (operator === '+') res = { value: left + right };
+  else if (operator === '-') res = { value: left - right };
+  else if (operator === '*') res = { value: left * right };
+  else if (operator === '/') res = right === 0 ? { error: 'Division by zero' } : { value: left / right };
+  else if (operator === '^') res = computePower(left, right);
+  else if (operator === 'yx') res = computePower(right, left);
+  else if (operator === 'npr') res = computePermutation(left, right);
+  else if (operator === 'ncr') res = computeCombination(left, right);
+  else res = { value: right };
+
+  if (res.error) return res;
+  if (!Number.isFinite(res.value)) {
+    return { error: 'Math error' };
+  }
+  return res;
 }
 
 function handleEquals() {
@@ -623,51 +883,143 @@ function handleEquals() {
     enterWorksheetValue();
     return;
   }
-  if (state.operator === null) return;
-  const result = compute(state.operator, state.previous, parseFloat(state.current));
-  state.current = String(round(result));
-  state.lastAnswer = result;
-  state.previous = null;
-  state.operator = null;
-  state.waitingForOperand = true;
-  setStatus('Result');
-  updateDisplay();
+  while (state.parenStack.length > 0) {
+    if (!evaluateParenFrame()) return;
+  }
+  if (state.operator !== null) {
+    const right = getCurrentNumber();
+    const res = compute(state.operator, state.previous, right);
+    if (res.error) {
+      triggerError(res.error);
+      return;
+    }
+    if (!setCurrentNumeric(res.value)) return;
+    state.lastAnswer = res.value;
+    state.lastBinaryOp = { operator: state.operator, operand: right };
+    state.previous = null;
+    state.operator = null;
+    state.waitingForOperand = true;
+    setStatus('Result');
+    updateDisplay();
+    return;
+  }
+  if (state.constant !== null) {
+    const left = getCurrentNumber();
+    const res = compute(state.constant.operator, left, state.constant.operand);
+    if (res.error) {
+      triggerError(res.error);
+      return;
+    }
+    if (!setCurrentNumeric(res.value)) return;
+    state.lastAnswer = res.value;
+    state.waitingForOperand = true;
+    setStatus(`K (${state.constant.operator} ${formatDisplayNumber(state.constant.operand)})`);
+    updateDisplay();
+  }
 }
 
 function round(value) {
   return Math.round((value + Number.EPSILON) * 1e10) / 1e10;
 }
 
-function memoryAction(type) {
-  const value = parseFloat(state.current);
-  if (type === 'mrc') {
-    state.current = String(round(state.memory));
-    setStatus('Memory recall');
-  } else if (type === 'sto') {
-    state.memory = value;
-    setStatus('Stored to memory');
-  } else if (type === 'm+') {
-    state.memory += value;
-    setStatus('Added to memory');
-  } else if (type === 'm-') {
-    state.memory -= value;
-    setStatus('Subtracted from memory');
+function getMemoryRegisters() {
+  const memDef = getWorksheetRegistry().MEM;
+  if (memDef) {
+    const memState = ensureWorksheetState(memDef);
+    if (Array.isArray(memState.registers)) return memState.registers;
   }
-  state.waitingForOperand = true;
-  updateDisplay();
+  if (!state.worksheets.mem) {
+    state.worksheets.mem = { registers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  }
+  return state.worksheets.mem.registers;
+}
+
+function executeMemorySlot(mode, slot) {
+  state.pendingMemory = null;
+  const regs = getMemoryRegisters();
+  if (mode === 'sto') {
+    let val;
+    if (state.worksheet) {
+      const ctx = getActiveWorksheetContext();
+      if (!ctx || ctx.row.kind === 'choice') {
+        setStatus('Nothing numeric to store');
+        return;
+      }
+      val = state.worksheet.dirty ? parseFloat(state.worksheet.entry) : ctx.row.get();
+    } else {
+      val = getCurrentNumber();
+    }
+    if (typeof val !== 'number' || !Number.isFinite(val)) {
+      triggerError('Invalid number');
+      return;
+    }
+    regs[slot] = val;
+    saveWorksheets();
+    if (!state.worksheet) {
+      state.waitingForOperand = true;
+    }
+    setStatus(`Stored to M${slot}`);
+    updateDisplay();
+    return;
+  }
+  if (mode === 'rcl') {
+    const val = regs[slot] || 0;
+    if (state.worksheet) {
+      const ctx = getActiveWorksheetContext();
+      if (!ctx || typeof ctx.row.set !== 'function' || ctx.row.kind === 'choice') {
+        setStatus(ctx && ctx.row.kind === 'choice' ? 'Press 2ND SET to change' : 'Press CPT to compute');
+        return;
+      }
+      state.worksheet.entry = String(round(val));
+      state.worksheet.dirty = true;
+      state.waitingForOperand = false;
+      setStatus(`Recalled M${slot}`);
+      updateDisplay();
+      return;
+    }
+    if (!setCurrentNumeric(val)) return;
+    state.waitingForOperand = true;
+    setStatus(`Recalled M${slot}`);
+    updateDisplay();
+  }
+}
+
+function memoryAction(type) {
+  if (type === 'sto') {
+    state.pendingMemory = 'sto';
+    setStatus('STO: press 0-9');
+  } else if (type === 'mrc') {
+    state.pendingMemory = 'rcl';
+    setStatus('RCL: press 0-9');
+  }
+}
+
+function clearInvFlag() {
+  state.inv = false;
+  const invKeyEl = document.getElementById('invKey');
+  if (invKeyEl) invKeyEl.classList.remove('active');
 }
 
 function specialFunction(name) {
-  const value = parseFloat(state.current);
+  if (state.worksheet) return;
+  const value = getCurrentNumber();
   let result = value;
   if (name === 'sqrt') {
-    result = value < 0 ? 0 : Math.sqrt(value);
+    if (value < 0) {
+      triggerError('Square root of negative number');
+      return;
+    }
+    result = Math.sqrt(value);
     setStatus('Square root');
   } else if (name === 'percent') {
     result = value / 100;
     setStatus('Percent');
   } else if (name === 'inv' || name === 'reciprocal') {
-    result = value === 0 ? 0 : 1 / value;
+    if (value === 0) {
+      triggerError('Division by zero');
+      return;
+    }
+    result = 1 / value;
     setStatus('Inverse (1/x)');
   } else if (name === 'square') {
     result = value * value;
@@ -676,7 +1028,11 @@ function specialFunction(name) {
     result = Math.random();
     setStatus('Random value');
   } else if (name === 'ln') {
-    result = value <= 0 ? 0 : Math.log(value);
+    if (value <= 0) {
+      triggerError('Logarithm of non-positive number');
+      return;
+    }
+    result = Math.log(value);
     setStatus('Natural log');
   } else if (name === 'exp10') {
     result = Math.pow(10, value);
@@ -685,98 +1041,184 @@ function specialFunction(name) {
     result = Math.exp(value);
     setStatus('e^x');
   } else if (name === 'round') {
-    result = round(value);
+    const dec = getDecimalPlaces();
+    if (dec === 9) {
+      result = round(value);
+    } else {
+      const factor = Math.pow(10, dec);
+      const sign = value < 0 ? -1 : 1;
+      const absRounded = Math.round((Math.abs(value) + Number.EPSILON) * factor) / factor;
+      result = absRounded === 0 ? 0 : sign * absRounded;
+    }
     setStatus('Rounded');
   } else if (name === 'factorial') {
-    result = factorial(value);
+    const res = computeFactorial(value);
+    if (res.error) {
+      triggerError(res.error);
+      return;
+    }
+    result = res.value;
     setStatus('Factorial');
   } else if (name === 'sin') {
-    if (state.inv) {
+    if (state.hyp) {
+      if (state.inv) {
+        result = Math.asinh(value);
+        setStatus('SINH inverse');
+        clearInvFlag();
+      } else {
+        result = Math.sinh(value);
+        setStatus('SINH');
+      }
+    } else if (state.inv) {
+      clearInvFlag();
+      if (value < -1 || value > 1) {
+        triggerError('Domain error for asin');
+        return;
+      }
       result = Math.asin(value) * (180 / Math.PI);
       setStatus('SIN inverse');
-      state.inv = false;
-      const invKeyEl = document.getElementById('invKey');
-      if (invKeyEl) invKeyEl.classList.remove('active');
     } else {
       result = Math.sin((value * Math.PI) / 180);
       setStatus('SIN');
     }
   } else if (name === 'cos') {
-    if (state.inv) {
+    if (state.hyp) {
+      if (state.inv) {
+        clearInvFlag();
+        if (value < 1) {
+          triggerError('Domain error for acosh');
+          return;
+        }
+        result = Math.acosh(value);
+        setStatus('COSH inverse');
+      } else {
+        result = Math.cosh(value);
+        setStatus('COSH');
+      }
+    } else if (state.inv) {
+      clearInvFlag();
+      if (value < -1 || value > 1) {
+        triggerError('Domain error for acos');
+        return;
+      }
       result = Math.acos(value) * (180 / Math.PI);
       setStatus('COS inverse');
-      state.inv = false;
-      const invKeyEl = document.getElementById('invKey');
-      if (invKeyEl) invKeyEl.classList.remove('active');
     } else {
       result = Math.cos((value * Math.PI) / 180);
       setStatus('COS');
     }
   } else if (name === 'tan') {
-    if (state.inv) {
+    if (state.hyp) {
+      if (state.inv) {
+        clearInvFlag();
+        if (value <= -1 || value >= 1) {
+          triggerError('Domain error for atanh');
+          return;
+        }
+        result = Math.atanh(value);
+        setStatus('TANH inverse');
+      } else {
+        result = Math.tanh(value);
+        setStatus('TANH');
+      }
+    } else if (state.inv) {
+      clearInvFlag();
       result = Math.atan(value) * (180 / Math.PI);
       setStatus('TAN inverse');
-      state.inv = false;
-      const invKeyEl = document.getElementById('invKey');
-      if (invKeyEl) invKeyEl.classList.remove('active');
     } else {
+      const mod180 = ((value % 180) + 180) % 180;
+      if (Math.abs(mod180 - 90) < 1e-12) {
+        triggerError('Domain error for tan');
+        return;
+      }
       result = Math.tan((value * Math.PI) / 180);
       setStatus('TAN');
     }
   } else if (name === 'asin') {
+    if (value < -1 || value > 1) {
+      triggerError('Domain error for asin');
+      return;
+    }
     result = Math.asin(value) * (180 / Math.PI);
     setStatus('SIN inverse');
   } else if (name === 'acos') {
+    if (value < -1 || value > 1) {
+      triggerError('Domain error for acos');
+      return;
+    }
     result = Math.acos(value) * (180 / Math.PI);
     setStatus('COS inverse');
   } else if (name === 'atan') {
     result = Math.atan(value) * (180 / Math.PI);
     setStatus('TAN inverse');
-  } else if (name === 'npr') {
-    result = computePermutation(state.previous, value);
-    setStatus('nPr');
-  } else if (name === 'ncr') {
-    result = computeCombination(state.previous, value);
-    setStatus('nCr');
   }
-  state.current = String(round(result));
+  if (!setCurrentNumeric(result)) return;
   state.waitingForOperand = true;
   updateDisplay();
 }
 
-function factorial(n) {
-  if (n < 0) return 0;
+function computeFactorial(n) {
+  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+    return { error: 'x! requires a non-negative integer' };
+  }
+  if (n > 69) {
+    return { error: 'Overflow (max 69!)' };
+  }
   let value = 1;
-  for (let i = 2; i <= Math.floor(n); i++) {
+  for (let i = 2; i <= n; i++) {
     value *= i;
   }
-  return value;
+  return { value };
 }
 
 function computePermutation(n, r) {
-  if (!Number.isFinite(n) || !Number.isFinite(r)) return 0;
-  n = Math.floor(n);
-  r = Math.floor(r);
-  if (n < 0 || r < 0 || r > n) return 0;
-  return factorial(n) / factorial(n - r);
+  if (!Number.isFinite(n) || !Number.isFinite(r) || !Number.isInteger(n) || !Number.isInteger(r)) {
+    return { error: 'nPr requires non-negative integers' };
+  }
+  if (n < 0 || r < 0 || r > n) {
+    return { error: 'nPr requires 0 <= r <= n' };
+  }
+  let result = 1;
+  for (let i = 0; i < r; i++) {
+    result *= n - i;
+    if (!Number.isFinite(result)) {
+      return { error: 'Overflow' };
+    }
+  }
+  return { value: result };
 }
 
 function computeCombination(n, r) {
-  if (!Number.isFinite(n) || !Number.isFinite(r)) return 0;
-  n = Math.floor(n);
-  r = Math.floor(r);
-  if (n < 0 || r < 0 || r > n) return 0;
-  return factorial(n) / (factorial(r) * factorial(n - r));
+  if (!Number.isFinite(n) || !Number.isFinite(r) || !Number.isInteger(n) || !Number.isInteger(r)) {
+    return { error: 'nCr requires non-negative integers' };
+  }
+  if (n < 0 || r < 0 || r > n) {
+    return { error: 'nCr requires 0 <= r <= n' };
+  }
+  const k = Math.min(r, n - r);
+  let result = 1;
+  for (let i = 1; i <= k; i++) {
+    result = (result * (n - k + i)) / i;
+    if (!Number.isFinite(result)) {
+      return { error: 'Overflow' };
+    }
+  }
+  return { value: Math.round(result) };
 }
 
 function setTVMVariable(variable) {
   state.worksheet = null;
   clearCptFlash();
   state.mode = 'TVM';
-  const value = parseFloat(state.current);
+  const value = getCurrentNumber();
+  if (!Number.isFinite(value)) {
+    triggerError('Invalid number');
+    return;
+  }
   state.tvm[variable] = round(value);
   state.cptMode = false;
   state.lastCptTarget = variable;
+  if (!setCurrentNumeric(state.tvm[variable])) return;
   state.waitingForOperand = true;
   saveTVM();
   setStatus(`${variable} set to ${state.tvm[variable]}`);
@@ -786,20 +1228,14 @@ function setTVMVariable(variable) {
 function computeTVMTarget(variable) {
   const result = FinanceKey.tvm.solve(variable, state.tvm);
   if (result.error) {
-    state.error = true;
-    state.cptMode = false;
-    state.lastCptTarget = null;
-    state.current = 'Error';
-    state.waitingForOperand = true;
-    setStatus(result.error);
-    updateDisplay();
+    triggerError(result.error);
     return;
   }
   state.error = false;
   state.tvm[variable] = round(result.value);
   state.cptMode = false;
   state.lastCptTarget = variable;
-  state.current = String(state.tvm[variable]);
+  if (!setCurrentNumeric(state.tvm[variable])) return;
   state.waitingForOperand = true;
   saveTVM();
   setStatus(`Computed ${variable}`);
@@ -911,8 +1347,11 @@ function handleSystem(command) {
       if (state.worksheet) {
         cycleWorksheetChoice();
       } else {
-        setStatus('SET mode');
+        setStatus('SET applies to worksheet choice rows');
       }
+      break;
+    case 'reset':
+      startResetPrompt();
       break;
     case 'ins':
       if (state.worksheet) {
@@ -960,6 +1399,8 @@ function handleEdit(command) {
     } else {
       backspace();
     }
+  } else if (command === 'backspace') {
+    backspace();
   }
 }
 
@@ -986,6 +1427,33 @@ function toggleHyp() {
 
 function handleControl(action, value) {
   clearError();
+  if (state.pendingReset) {
+    if (action === 'equals') {
+      confirmReset();
+      return;
+    }
+    state.pendingReset = false;
+    if (action === 'system' && (value === 'clear-entry' || value === 'quit')) {
+      setStatus('Reset cancelled');
+      updateDisplay();
+      return;
+    }
+    updateDisplay();
+  }
+  if (state.pendingMemory) {
+    if (action === 'digit' && value >= '0' && value <= '9') {
+      executeMemorySlot(state.pendingMemory, Number(value));
+      return;
+    }
+    if (action === 'toggle-second') {
+      return toggleSecond();
+    }
+    state.pendingMemory = null;
+    if (action === 'system' && (value === 'clear-entry' || value === 'quit')) {
+      setStatus('Memory operation cancelled');
+      return;
+    }
+  }
   if (action === 'digit') return inputDigit(value);
   if (action === 'decimal') return inputDecimal();
   if (action === 'sign') return toggleSign();
@@ -994,6 +1462,7 @@ function handleControl(action, value) {
   if (action === 'operator') return applyOperator(value);
   if (action === 'equals') return handleEquals();
   if (action === 'special') return specialFunction(value);
+  if (action === 'paren') return value === 'open' ? openParen() : closeParen();
   if (action === 'toggle-second') return toggleSecond();
   if (action === 'toggle-inv') return toggleInv();
   if (action === 'status') {
@@ -1024,6 +1493,12 @@ function handleControl(action, value) {
         } else {
           setTVMVariable(value.toUpperCase());
         }
+        break;
+      case 'xpy':
+        handleMultiplyPY();
+        break;
+      case 'k':
+        handleKMode();
         break;
       case 'cpt':
         handleCPT();
@@ -1090,40 +1565,34 @@ window.addEventListener('keydown', (event) => {
 
   if (key >= '0' && key <= '9') {
     event.preventDefault();
-    clearError();
-    inputDigit(key);
+    handleControl('digit', key);
   } else if (key === '.') {
     event.preventDefault();
-    clearError();
-    inputDecimal();
+    handleControl('decimal');
   } else if (key === '+' || key === '-' || key === '*' || key === '/') {
     event.preventDefault();
-    clearError();
-    applyOperator(key);
+    handleControl('operator', key);
+  } else if (key === '(') {
+    event.preventDefault();
+    handleControl('paren', 'open');
+  } else if (key === ')') {
+    event.preventDefault();
+    handleControl('paren', 'close');
   } else if (key === 'Enter' || key === '=') {
     event.preventDefault();
-    clearError();
-    handleEquals();
+    handleControl('equals');
   } else if (key === 'ArrowUp' && state.worksheet) {
     event.preventDefault();
-    clearError();
-    moveWorksheetRow(-1);
+    handleControl('edit', 'del');
   } else if (key === 'ArrowDown' && state.worksheet) {
     event.preventDefault();
-    clearError();
-    moveWorksheetRow(1);
-  } else if (key === 'Backspace') {
+    handleControl('system', 'ins');
+  } else if (key === 'Backspace' || key === 'ArrowRight') {
     event.preventDefault();
-    clearError();
-    backspace();
+    handleControl('edit', 'backspace');
   } else if (key === 'Escape') {
     event.preventDefault();
-    clearError();
-    if (state.worksheet) {
-      closeWorksheet();
-    } else {
-      clearAll();
-    }
+    handleControl('system', 'quit');
   }
 });
 

@@ -215,8 +215,8 @@ function createHarness(initialStorage = {}) {
     DATA: { secondValue: 'data' },
     ICONV: { secondValue: 'iconv' },
     HYP: { secondValue: 'hyp' },
-    'xP/Y': { secondValue: 'xP/Y mode' },
-    K: { secondValue: 'K mode' },
+    'xP/Y': { secondValue: 'xpy' },
+    K: { secondValue: 'k' },
     SIN: { secondValue: 'sin' },
     COS: { secondValue: 'cos' },
     TAN: { secondValue: 'tan' },
@@ -230,9 +230,9 @@ function createHarness(initialStorage = {}) {
     'CLR WORK': { secondValue: 'clrwork' },
     'Δ%': { secondaryLabel: '&Delta;%' },
     DATE: { secondaryLabel: 'DATE' },
-    MEM: { secondaryLabel: 'MEM' },
-    FORMAT: { secondaryLabel: 'FORMAT' },
-    RESET: { secondaryLabel: 'RESET' },
+    MEM: { secondValue: 'mem' },
+    FORMAT: { secondValue: 'format' },
+    RESET: { secondValue: 'reset' },
   };
 
   const primaryMap = {
@@ -248,9 +248,9 @@ function createHarness(initialStorage = {}) {
     DEL: { action: 'edit', value: 'del' },
     '↑': { action: 'edit', value: 'del' },
     '↓': { action: 'system', value: 'ins' },
-    '→': { action: 'status', value: 'Right arrow' },
-    '(': { action: 'status', value: 'Open parenthesis' },
-    ')': { action: 'status', value: 'Close parenthesis' },
+    '→': { action: 'edit', value: 'backspace' },
+    '(': { action: 'paren', value: 'open' },
+    ')': { action: 'paren', value: 'close' },
     STO: { action: 'memory', value: 'sto' },
     RCL: { action: 'memory', value: 'mrc' },
     '%': { action: 'special', value: 'percent' },
@@ -319,6 +319,8 @@ function createHarness(initialStorage = {}) {
 
   return {
     buttons,
+    context,
+    storageData,
     document,
     findButton,
     display: byId.get('display'),
@@ -446,22 +448,33 @@ test('CE/C clears current entry while preserving pending operator; QUIT clears a
   assert.equal(ui.display.textContent, '4');
 });
 
-test('memory STO stores and RCL recalls a value into calculations', () => {
+test('memory STO 0-9 stores and RCL 0-9 recalls values into calculations', () => {
   const ui = createHarness();
   ui.enterNumber('12.5');
   ui.pressKey('STO');
+  ui.pressKey('0');
   ui.pressKey('CE/C');
   assert.equal(ui.display.textContent, '0');
 
+  ui.enterNumber('4');
+  ui.pressKey('STO');
+  ui.pressKey('3');
+  ui.pressKey('CE/C');
+
   ui.pressKey('RCL');
+  ui.pressKey('0');
   assert.equal(ui.display.textContent, '12.5');
 
   ui.pressKey('CE/C');
   ui.enterNumber('3');
   ui.pressKey('*');
   ui.pressKey('RCL');
+  ui.pressKey('0');
+  ui.pressKey('+');
+  ui.pressKey('RCL');
+  ui.pressKey('3');
   ui.pressKey('=');
-  assert.equal(ui.display.textContent, '37.5');
+  assert.equal(ui.display.textContent, '41.5');
 });
 
 test('percent, square root, square, and reciprocal compute expected values on valid inputs', () => {
@@ -610,209 +623,378 @@ test('physical keyboard keydown drives digits, operators, equals, backspace, and
   assert.equal(ui.display.textContent, '0');
 });
 
-// --- Currently incorrect / unimplemented behaviours compared to a real financial calculator ---
+// --- Error handling, scientific operators, grouping, and system worksheets ---
 
-test(
-  'division by zero shows Error instead of returning 0',
-  { todo: 'Division by zero currently returns 0 instead of Error' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('6');
-    ui.pressKey('/');
-    ui.enterNumber('0');
-    ui.pressKey('=');
-    assert.equal(ui.display.textContent, 'Error');
-  }
-);
+test('division by zero shows Error and clears on next key', () => {
+  const ui = createHarness();
+  ui.enterNumber('6');
+  ui.pressKey('/');
+  ui.enterNumber('0');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, 'Error');
 
-test(
-  'square root of a negative number shows Error instead of returning 0',
-  { todo: 'Square root of a negative number currently returns 0 instead of Error' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('-9');
-    ui.pressKey('√x');
-    assert.equal(ui.display.textContent, 'Error');
-  }
-);
+  ui.pressKey('5');
+  assert.equal(ui.display.textContent, '5');
+});
 
-test(
-  'reciprocal 1/x of zero shows Error instead of returning 0',
-  { todo: 'Reciprocal (1/x) of 0 currently returns 0 instead of Error' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('0');
-    ui.pressKey('1/x');
-    assert.equal(ui.display.textContent, 'Error');
-  }
-);
+test('square root of a negative number shows Error', () => {
+  const ui = createHarness();
+  ui.enterNumber('-9');
+  ui.pressKey('√x');
+  assert.equal(ui.display.textContent, 'Error');
+});
 
-test(
-  'LN of zero or a negative number shows Error instead of returning 0',
-  { todo: 'LN of 0 or a negative number currently returns 0 instead of Error' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('0');
-    ui.pressKey('LN');
-    assert.equal(ui.display.textContent, 'Error');
+test('reciprocal 1/x of zero shows Error', () => {
+  const ui = createHarness();
+  ui.enterNumber('0');
+  ui.pressKey('1/x');
+  assert.equal(ui.display.textContent, 'Error');
+});
 
-    ui.enterNumber('-5');
-    ui.pressKey('LN');
-    assert.equal(ui.display.textContent, 'Error');
-  }
-);
+test('LN of zero or a negative number shows Error', () => {
+  const ui = createHarness();
+  ui.enterNumber('0');
+  ui.pressKey('LN');
+  assert.equal(ui.display.textContent, 'Error');
 
-test(
-  'factorial of negative or non-integer input shows Error',
-  { todo: 'x! currently returns 0 for negatives and floors non-integers instead of showing Error' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('-3');
-    ui.pressKey('x!');
-    assert.equal(ui.display.textContent, 'Error');
+  ui.enterNumber('-5');
+  ui.pressKey('LN');
+  assert.equal(ui.display.textContent, 'Error');
+});
 
-    ui.enterNumber('3.5');
-    ui.pressKey('x!');
-    assert.equal(ui.display.textContent, 'Error');
-  }
-);
+test('factorial allows up to 69! and shows Error for negative, non-integer, or > 69', () => {
+  const ui = createHarness();
+  ui.enterNumber('-3');
+  ui.pressKey('x!');
+  assert.equal(ui.display.textContent, 'Error');
 
-test(
-  'INV SIN and INV COS outside [-1, 1] show Error instead of NaN',
-  { todo: 'Out-of-domain INV SIN/COS currently displays NaN instead of Error' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('2');
-    ui.pressKey('INV');
-    ui.pressKey('SIN');
-    assert.equal(ui.display.textContent, 'Error');
-  }
-);
+  ui.enterNumber('3.5');
+  ui.pressKey('x!');
+  assert.equal(ui.display.textContent, 'Error');
 
-test(
-  'fractional power of a negative base shows Error instead of NaN',
-  { todo: 'Negative base with fractional exponent currently displays NaN instead of Error' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('-2');
-    ui.pressKey('y^x');
-    ui.enterNumber('0.5');
-    ui.pressKey('=');
-    assert.equal(ui.display.textContent, 'Error');
-  }
-);
+  ui.enterNumber('69');
+  ui.pressKey('x!');
+  assert.notEqual(ui.display.textContent, 'Error');
+  assert.ok(Number.isFinite(Number(ui.display.textContent)));
 
-test(
-  'nPr and nCr work as binary keypad operators (n, 2ND nPr/nCr, r, =)',
-  { todo: 'nPr/nCr currently evaluate immediately against state.previous instead of waiting for r and =' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('5');
-    ui.pressKey('nPr');
-    ui.enterNumber('2');
-    ui.pressKey('=');
-    assert.equal(ui.display.textContent, '20');
+  ui.enterNumber('70');
+  ui.pressKey('x!');
+  assert.equal(ui.display.textContent, 'Error');
+});
 
-    ui.enterNumber('5');
-    ui.pressKey('nCr');
-    ui.enterNumber('2');
-    ui.pressKey('=');
-    assert.equal(ui.display.textContent, '10');
-  }
-);
+test('INV SIN and INV COS outside [-1, 1] show Error instead of NaN', () => {
+  const ui = createHarness();
+  ui.enterNumber('2');
+  ui.pressKey('INV');
+  ui.pressKey('SIN');
+  assert.equal(ui.display.textContent, 'Error');
 
-test(
-  'memory m+ and m- actions are reachable from the keypad',
-  { todo: 'm+ and m- actions exist in app.js but have no buttons on the keypad' },
-  () => {
-    const ui = createHarness();
-    assert.ok(ui.findButton({ action: 'memory', value: 'm+' }));
-    assert.ok(ui.findButton({ action: 'memory', value: 'm-' }));
-  }
-);
+  ui.enterNumber('-1.5');
+  ui.pressKey('INV');
+  ui.pressKey('COS');
+  assert.equal(ui.display.textContent, 'Error');
+});
 
-test(
-  'parentheses ( and ) group sub-expressions instead of only setting status',
-  { todo: 'Parenthesis keys currently only set a status message and do not group expressions' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('2');
-    ui.pressKey('*');
+test('fractional power of a negative base and overflow never show NaN or Infinity', () => {
+  const ui = createHarness();
+  ui.enterNumber('-2');
+  ui.pressKey('y^x');
+  ui.enterNumber('0.5');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, 'Error');
+
+  ui.enterNumber('1000');
+  ui.pressKey('e^x');
+  assert.equal(ui.display.textContent, 'Error');
+});
+
+test('nPr and nCr work as binary keypad operators (n, 2ND nPr/nCr, r, =)', () => {
+  const ui = createHarness();
+  ui.enterNumber('5');
+  ui.pressKey('nPr');
+  ui.enterNumber('2');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '20');
+
+  ui.enterNumber('5');
+  ui.pressKey('nCr');
+  ui.enterNumber('2');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '10');
+
+  ui.enterNumber('3');
+  ui.pressKey('nCr');
+  ui.enterNumber('5');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, 'Error');
+});
+
+test('parentheses ( and ) group sub-expressions up to 15 levels in chain mode', () => {
+  const ui = createHarness();
+  ui.enterNumber('2');
+  ui.pressKey('*');
+  ui.pressKey('(');
+  ui.enterNumber('3');
+  ui.pressKey('+');
+  ui.enterNumber('4');
+  ui.pressKey(')');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '14');
+
+  // Nested parentheses with chain mode
+  ui.pressKey('(');
+  ui.enterNumber('2');
+  ui.pressKey('+');
+  ui.enterNumber('3');
+  ui.pressKey(')');
+  ui.pressKey('*');
+  ui.pressKey('(');
+  ui.enterNumber('4');
+  ui.pressKey('+');
+  ui.pressKey('(');
+  ui.enterNumber('1');
+  ui.pressKey('+');
+  ui.enterNumber('2');
+  ui.pressKey(')');
+  ui.pressKey(')');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '35');
+
+  // Up to 15 levels allowed; 16th level triggers Error
+  for (let i = 0; i < 15; i++) {
     ui.pressKey('(');
-    ui.enterNumber('3');
-    ui.pressKey('+');
-    ui.enterNumber('4');
+  }
+  ui.enterNumber('7');
+  for (let i = 0; i < 15; i++) {
     ui.pressKey(')');
-    ui.pressKey('=');
-    assert.equal(ui.display.textContent, '14');
   }
-);
+  assert.equal(ui.display.textContent, '7');
+
+  for (let i = 0; i < 16; i++) {
+    ui.pressKey('(');
+  }
+  assert.equal(ui.display.textContent, 'Error');
+});
+
+test('2ND xP/Y multiplies the display by P/Y, which can then be stored in N', () => {
+  const ui = createHarness();
+  ui.enterNumber('12');
+  ui.pressKey('P/Y');
+  ui.enterNumber('30');
+  ui.pressKey('xP/Y');
+  assert.equal(ui.display.textContent, '360');
+  assert.match(ui.stored.textContent, /\bN=0\b/);
+
+  ui.pressKey('N');
+  assert.match(ui.stored.textContent, /\bN=360\b/);
+});
+
+test('2ND K stores a constant operator and repeats it on =', () => {
+  const ui = createHarness();
+  ui.enterNumber('5');
+  ui.pressKey('+');
+  ui.enterNumber('10');
+  ui.pressKey('K');
+  ui.enterNumber('3');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '13');
+
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '23');
+
+  ui.enterNumber('7');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '17');
+
+  // Toggle K off
+  ui.pressKey('K');
+  ui.enterNumber('4');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '4');
+});
+
+test('2ND HYP enables hyperbolic trig functions (sinh, cosh, tanh) and INV+HYP inverses', () => {
+  const ui = createHarness();
+  ui.enterNumber('0');
+  ui.pressKey('HYP');
+  assert.ok(ui.annHyp.classList.contains('active'));
+  ui.pressKey('COS');
+  assert.equal(ui.display.textContent, '1');
+
+  ui.enterNumber('1');
+  ui.pressKey('SIN');
+  assert.equal(ui.display.textContent, String(Math.round((Math.sinh(1) + Number.EPSILON) * 1e10) / 1e10));
+
+  ui.enterNumber('0');
+  ui.pressKey('TAN');
+  assert.equal(ui.display.textContent, '0');
+
+  // INV + HYP inverse hyperbolic
+  ui.enterNumber('1');
+  ui.pressKey('INV');
+  ui.pressKey('COS');
+  assert.equal(ui.display.textContent, '0');
+
+  ui.enterNumber('0');
+  ui.pressKey('INV');
+  ui.pressKey('SIN');
+  assert.equal(ui.display.textContent, '0');
+
+  ui.enterNumber('0.5');
+  ui.pressKey('INV');
+  ui.pressKey('TAN');
+  assert.equal(ui.display.textContent, String(Math.round((Math.atanh(0.5) + Number.EPSILON) * 1e10) / 1e10));
+
+  // Domain error for acosh(< 1) and atanh(>= 1)
+  ui.enterNumber('0.5');
+  ui.pressKey('INV');
+  ui.pressKey('COS');
+  assert.equal(ui.display.textContent, 'Error');
+
+  ui.enterNumber('1');
+  ui.pressKey('INV');
+  ui.pressKey('TAN');
+  assert.equal(ui.display.textContent, 'Error');
+});
+
+test('right arrow key acts as backspace on current entry; up/down outside worksheet are harmless', () => {
+  const ui = createHarness();
+  ui.enterNumber('123');
+  ui.pressKey('→');
+  assert.equal(ui.display.textContent, '12');
+
+  // Physical ArrowRight also backspaces
+  ui.pressPhysicalKey('ArrowRight');
+  assert.equal(ui.display.textContent, '1');
+
+  // Up/down outside worksheet do not corrupt value or enter Error
+  ui.pressKey('↓');
+  assert.equal(ui.display.textContent, '1');
+  ui.pressKey('↑');
+  assert.equal(ui.display.textContent, '0');
+});
+
+test('MEM worksheet (2ND 0) manages M0-M9 registers and syncs with STO/RCL and localStorage', () => {
+  const ui = createHarness();
+  ui.enterNumber('42.5');
+  ui.pressKey('STO');
+  ui.pressKey('2');
+
+  ui.pressKey('MEM');
+  assert.equal(ui.mode.textContent, 'Mode: MEM');
+  assert.equal(ui.display.textContent, 'M0= 0');
+
+  ui.pressKey('↓');
+  ui.enterNumber('99');
+  ui.pressKey('ENTER');
+  assert.equal(ui.display.textContent, 'M1= 99');
+
+  ui.pressKey('↓');
+  assert.equal(ui.display.textContent, 'M2= 42.5');
+
+  ui.pressKey('QUIT');
+  ui.pressKey('RCL');
+  ui.pressKey('1');
+  assert.equal(ui.display.textContent, '99');
+
+  const savedRaw = ui.storageData.get('financekey_worksheets_data');
+  assert.ok(savedRaw);
+  const reloaded = createHarness({ financekey_worksheets_data: savedRaw });
+  reloaded.pressKey('RCL');
+  reloaded.pressKey('2');
+  assert.equal(reloaded.display.textContent, '42.5');
+});
+
+test('FORMAT worksheet (2ND .) configures DEC 0-9 display precision while keeping full precision internally', () => {
+  const ui = createHarness();
+
+  // Default DEC is 9 (floating)
+  ui.pressKey('FORMAT');
+  assert.equal(ui.mode.textContent, 'Mode: FORMAT');
+  assert.equal(ui.display.textContent, 'DEC= 9');
+
+  // Invalid DEC shows Error
+  ui.enterNumber('10');
+  ui.pressKey('ENTER');
+  assert.equal(ui.display.textContent, 'Error');
+
+  // Set DEC = 2
+  ui.enterNumber('2');
+  ui.pressKey('ENTER');
+  assert.equal(ui.display.textContent, 'DEC= 2');
+  ui.pressKey('QUIT');
+
+  // Display shows 2 decimals, internal arithmetic keeps full precision
+  ui.enterNumber('1');
+  ui.pressKey('/');
+  ui.enterNumber('3');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '0.33');
+
+  ui.pressKey('*');
+  ui.enterNumber('3');
+  ui.pressKey('=');
+  assert.equal(ui.display.textContent, '1.00');
+
+  // Persists in localStorage
+  const savedRaw = ui.storageData.get('financekey_worksheets_data');
+  const reloaded = createHarness({ financekey_worksheets_data: savedRaw });
+  reloaded.pressKey('FORMAT');
+  assert.equal(reloaded.display.textContent, 'DEC= 2');
+});
+
+test('RESET (2ND +/-) prompts for ENTER confirmation and clears everything including localStorage', () => {
+  const ui = createHarness();
+  ui.enterNumber('12');
+  ui.pressKey('P/Y');
+  ui.enterNumber('500');
+  ui.pressKey('PV');
+  ui.enterNumber('77');
+  ui.pressKey('STO');
+  ui.pressKey('0');
+  ui.pressKey('FORMAT');
+  ui.enterNumber('2');
+  ui.pressKey('ENTER');
+  ui.pressKey('QUIT');
+
+  // Cancelling RESET preserves data
+  ui.pressKey('RESET');
+  assert.equal(ui.display.textContent, 'RST ?');
+  ui.pressKey('CE/C');
+  ui.pressKey('RCL');
+  ui.pressKey('0');
+  assert.equal(ui.display.textContent, '77.00');
+
+  // Confirming RESET with ENTER clears TVM, worksheets, memory, FORMAT, and localStorage
+  ui.pressKey('RESET');
+  assert.equal(ui.display.textContent, 'RST ?');
+  ui.pressKey('ENTER');
+  assert.equal(ui.display.textContent, '0');
+  assert.match(ui.stored.textContent, /\bPV=0\b/);
+  assert.match(ui.stored.textContent, /\bP\/Y=1\b/);
+  assert.equal(ui.storageData.get('financekey_tvm_registers'), undefined);
+  assert.equal(ui.storageData.get('financekey_worksheets_data'), undefined);
+
+  ui.pressKey('RCL');
+  ui.pressKey('0');
+  assert.equal(ui.display.textContent, '0');
+  ui.pressKey('FORMAT');
+  assert.equal(ui.display.textContent, 'DEC= 9');
+});
+
+test('2ND SET outside a worksheet leaves state intact', () => {
+  const ui = createHarness();
+  ui.enterNumber('123');
+  ui.pressKey('SET');
+  assert.equal(ui.display.textContent, '123');
+  assert.equal(ui.mode.textContent, 'Mode: BASIC');
+});
 
 test(
-  '2ND xP/Y multiplies the display by P/Y and stores the result in N',
-  { todo: 'xP/Y currently only sets a status message instead of storing value * P/Y into N' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('12');
-    ui.pressKey('P/Y');
-    ui.enterNumber('30');
-    ui.pressKey('xP/Y');
-    assert.equal(ui.display.textContent, '360');
-    assert.match(ui.stored.textContent, /\bN=360\b/);
-  }
-);
-
-test(
-  '2ND K stores a constant operator instead of only setting status',
-  { todo: 'K mode key currently only sets a status message' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('5');
-    ui.pressKey('+');
-    ui.enterNumber('10');
-    ui.pressKey('K');
-    ui.enterNumber('3');
-    ui.pressKey('=');
-    assert.equal(ui.display.textContent, '13');
-  }
-);
-
-test(
-  '2ND HYP enables hyperbolic trig functions (sinh, cosh, tanh)',
-  { todo: 'HYP toggles state.hyp and its annunciator, but SIN/COS/TAN ignore state.hyp' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('0');
-    ui.pressKey('HYP');
-    assert.ok(ui.annHyp.classList.contains('active'));
-    ui.pressKey('COS');
-    assert.equal(ui.display.textContent, '1');
-
-    ui.enterNumber('1');
-    ui.pressKey('SIN');
-    assert.equal(ui.display.textContent, String(Math.round((Math.sinh(1) + Number.EPSILON) * 1e10) / 1e10));
-  }
-);
-
-test(
-  'right arrow key acts as backspace on current entry',
-  { todo: 'Right arrow currently only sets a status message while up arrow performs backspace' },
-  () => {
-    const ui = createHarness();
-    ui.enterNumber('123');
-    ui.pressKey('→');
-    assert.equal(ui.display.textContent, '12');
-  }
-);
-
-test(
-  '2ND secondary utility and worksheet keys (SET, DATA, ICONV, DATE, MEM, FORMAT, RESET, Δ%) perform their functions instead of falling through or setting status only',
-  { todo: 'SET/DATA/ICONV/INS only set status, DATE/MEM/FORMAT/RESET lack data-second-action, and Δ% invokes percent' },
+  'remaining 2ND worksheet keys (ICONV, DATE, Δ%, AMORT, DEPR, BOND, BRKEVN, PROFIT) wire to full worksheets',
+  { todo: 'ICONV/INS only set status, DATE lacks data-second-action, Δ% invokes percent, and AMORT/DEPR/BOND/BRKEVN/PROFIT use legacy stubs' },
   () => {
     const ui = createHarness();
     assert.ok(ui.findButton({ secondaryLabel: 'DATE' }).dataset.secondAction);
-    assert.ok(ui.findButton({ secondaryLabel: 'MEM' }).dataset.secondAction);
-    assert.ok(ui.findButton({ secondaryLabel: 'FORMAT' }).dataset.secondAction);
-    assert.ok(ui.findButton({ secondaryLabel: 'RESET' }).dataset.secondAction);
   }
 );
