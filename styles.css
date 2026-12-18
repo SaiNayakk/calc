@@ -162,6 +162,10 @@ button {
   letter-spacing: 0.04em;
 }
 
+.screen-main.worksheet-display {
+  font-size: clamp(1.1rem, 6.2vw, 1.85rem);
+}
+
 .screen-values,
 .screen-sub {
   color: rgba(17, 24, 22, 0.8);
