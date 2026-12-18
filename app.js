@@ -3,6 +3,8 @@ const statusEl = document.getElementById('statusText');
 const storedEl = document.getElementById('storedValues');
 const modeEl = document.getElementById('modeDisplay');
 const secondKey = document.getElementById('secondKey');
+const announceEl = document.getElementById('srAnnouncement');
+const annunciatorStatusEl = document.getElementById('annunciatorStatus');
 
 const state = {
   current: '0',
@@ -177,6 +179,31 @@ function flashCptAnnunciator() {
   }
 }
 
+function syncKeyPressed(el, active) {
+  if (!el) return;
+  el.classList.toggle('active', Boolean(active));
+  if (typeof el.setAttribute === 'function') {
+    el.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+}
+
+function announce(message) {
+  if (!announceEl || !message) return;
+  announceEl.textContent = message;
+}
+
+function fitDisplayText() {
+  if (!displayEl || !displayEl.style || typeof window.getComputedStyle !== 'function') return;
+  displayEl.style.fontSize = '';
+  if (displayEl.clientWidth > 0 && displayEl.scrollWidth > displayEl.clientWidth) {
+    const computedSize = parseFloat(window.getComputedStyle(displayEl).fontSize);
+    if (Number.isFinite(computedSize) && computedSize > 0) {
+      const scaled = Math.max(12, Math.floor(computedSize * (displayEl.clientWidth / displayEl.scrollWidth) * 0.96));
+      displayEl.style.fontSize = `${scaled}px`;
+    }
+  }
+}
+
 function updateAnnunciators() {
   const ann2nd = document.getElementById('ann-2nd');
   const annBgn = document.getElementById('ann-bgn');
@@ -189,6 +216,20 @@ function updateAnnunciators() {
   if (annInv) annInv.classList.toggle('active', Boolean(state.inv));
   if (annHyp) annHyp.classList.toggle('active', Boolean(state.hyp));
   if (annCpt) annCpt.classList.toggle('active', Boolean(state.cptMode || state.cptFlash));
+
+  syncKeyPressed(secondKey, state.second);
+  syncKeyPressed(document.getElementById('invKey'), state.inv);
+
+  if (annunciatorStatusEl) {
+    const active = [
+      state.second && '2ND',
+      state.tvm.BGN && 'BGN',
+      state.inv && 'INV',
+      state.hyp && 'HYP',
+      (state.cptMode || state.cptFlash) && 'COMPUTE',
+    ].filter(Boolean);
+    annunciatorStatusEl.textContent = `Active indicators: ${active.length ? active.join(', ') : 'none'}`;
+  }
 }
 
 function getDecimalPlaces() {
@@ -271,6 +312,7 @@ function updateDisplay() {
     storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
     modeEl.textContent = 'Mode: RESET';
     updateAnnunciators();
+    fitDisplayText();
     return;
   }
   const ctx = !state.error ? getActiveWorksheetContext() : null;
@@ -303,6 +345,7 @@ function updateDisplay() {
     modeEl.textContent = `Mode: ${state.mode}`;
   }
   updateAnnunciators();
+  fitDisplayText();
 }
 
 function triggerError(message) {
@@ -322,6 +365,7 @@ function triggerError(message) {
   }
   setStatus(message);
   updateDisplay();
+  announce(`Error: ${message}`);
 }
 
 function clearError() {
@@ -362,6 +406,7 @@ function openWorksheet(id) {
   state.mode = def.title;
   setStatus(`${def.title} worksheet`);
   updateDisplay();
+  announce(`${def.title} worksheet, ${displayEl.textContent}`);
   return true;
 }
 
@@ -375,6 +420,7 @@ function closeWorksheet() {
   state.waitingForOperand = true;
   setStatus('Worksheet closed');
   updateDisplay();
+  announce(`Worksheet closed, ${displayEl.textContent}`);
 }
 
 function moveWorksheetRow(direction) {
@@ -392,6 +438,7 @@ function moveWorksheetRow(direction) {
   const nextRow = rows[state.worksheet.rowIndex];
   setStatus(`${ctx.def.title}: ${nextRow.label}`);
   updateDisplay();
+  announce(`${ctx.def.title}, ${displayEl.textContent}`);
 }
 
 function enterWorksheetValue() {
@@ -419,6 +466,7 @@ function enterWorksheetValue() {
   saveWorksheets();
   setStatus(`${row.label} set to ${formatWorksheetValue(row.get(), row)}`);
   updateDisplay();
+  announce(`${row.label} set to ${formatWorksheetValue(row.get(), row)}`);
 }
 
 function computeWorksheetRow() {
@@ -442,6 +490,7 @@ function computeWorksheetRow() {
   flashCptAnnunciator();
   setStatus(`Computed ${row.label}`);
   updateDisplay();
+  announce(`Computed ${displayEl.textContent}`);
 }
 
 function cycleWorksheetChoice() {
@@ -461,6 +510,7 @@ function cycleWorksheetChoice() {
   saveWorksheets();
   setStatus(`${row.label} set to ${next}`);
   updateDisplay();
+  announce(`${row.label} set to ${next}`);
 }
 
 function resetActiveWorksheet() {
@@ -479,6 +529,7 @@ function resetActiveWorksheet() {
   saveWorksheets();
   setStatus(`${def.title} cleared`);
   updateDisplay();
+  announce(`${def.title} cleared, ${displayEl.textContent}`);
 }
 
 function inputDigit(digit) {
@@ -558,6 +609,7 @@ function clearAll() {
   if (invKeyEl) invKeyEl.classList.remove('active');
   setStatus('Cleared');
   updateDisplay();
+  announce('Cleared');
 }
 
 function clearEntry() {
@@ -622,6 +674,7 @@ function toggleBGN() {
   saveTVM();
   setStatus(`BGN ${state.tvm.BGN ? 'enabled' : 'disabled'}`);
   updateDisplay();
+  announce(`BGN ${state.tvm.BGN ? 'enabled' : 'disabled'}`);
 }
 
 function setPaymentPerYear() {
@@ -651,6 +704,7 @@ function handleMultiplyPY() {
   state.waitingForOperand = true;
   setStatus(`xP/Y (x ${state.tvm.PY})`);
   updateDisplay();
+  announce(`Result: ${displayEl.textContent}`);
 }
 
 function handleKMode() {
@@ -689,9 +743,10 @@ function startResetPrompt() {
   state.pendingReset = true;
   state.pendingMemory = null;
   state.second = false;
-  secondKey.classList.remove('active');
+  syncKeyPressed(secondKey, false);
   setStatus('Press ENTER to confirm reset');
   updateDisplay();
+  announce('Press ENTER to confirm reset');
 }
 
 function confirmReset() {
@@ -716,6 +771,7 @@ function confirmReset() {
   state.lastAnswer = 0;
   clearAll();
   setStatus('Reset complete');
+  announce('Reset complete');
 }
 
 function recallAnswer() {
@@ -723,6 +779,7 @@ function recallAnswer() {
   state.waitingForOperand = true;
   setStatus('ANS recalled');
   updateDisplay();
+  announce(`ANS: ${displayEl.textContent}`);
 }
 
 function backspace() {
@@ -909,6 +966,7 @@ function handleEquals() {
     state.waitingForOperand = true;
     setStatus('Result');
     updateDisplay();
+    announce(`Result: ${displayEl.textContent}`);
     return;
   }
   if (state.constant !== null) {
@@ -923,6 +981,7 @@ function handleEquals() {
     state.waitingForOperand = true;
     setStatus(`K (${state.constant.operator} ${formatDisplayNumber(state.constant.operand)})`);
     updateDisplay();
+    announce(`Result: ${displayEl.textContent}`);
   }
 }
 
@@ -1163,6 +1222,7 @@ function specialFunction(name) {
   if (!setCurrentNumeric(result)) return;
   state.waitingForOperand = true;
   updateDisplay();
+  announce(`${statusEl.textContent}: ${displayEl.textContent}`);
 }
 
 function computeFactorial(n) {
@@ -1231,6 +1291,7 @@ function setTVMVariable(variable) {
   saveTVM();
   setStatus(`${variable} set to ${state.tvm[variable]}`);
   updateDisplay();
+  announce(`${variable} set to ${displayEl.textContent}`);
 }
 
 function computeTVMTarget(variable) {
@@ -1248,6 +1309,7 @@ function computeTVMTarget(variable) {
   saveTVM();
   setStatus(`Computed ${variable}`);
   updateDisplay();
+  announce(`Computed ${variable}: ${displayEl.textContent}`);
 }
 
 function handleCPT() {
@@ -1261,6 +1323,7 @@ function handleCPT() {
   state.mode = 'TVM';
   setStatus('Press N, I/Y, PV, PMT or FV to compute');
   updateDisplay();
+  announce('Compute mode: press N, I/Y, PV, PMT or FV');
 }
 
 function handleTVM(variable) {
@@ -1347,15 +1410,14 @@ function handleEdit(command) {
 
 function toggleSecond() {
   state.second = !state.second;
-  secondKey.classList.toggle('active', state.second);
+  syncKeyPressed(secondKey, state.second);
   setStatus(state.second ? '2ND enabled' : '2ND disabled');
   updateDisplay();
 }
 
 function toggleInv() {
   state.inv = !state.inv;
-  const invKeyEl = document.getElementById('invKey');
-  if (invKeyEl) invKeyEl.classList.toggle('active', state.inv);
+  syncKeyPressed(document.getElementById('invKey'), state.inv);
   setStatus(state.inv ? 'INV enabled' : 'INV disabled');
   updateDisplay();
 }
@@ -1364,6 +1426,7 @@ function toggleHyp() {
   state.hyp = !state.hyp;
   setStatus(state.hyp ? 'HYP enabled' : 'HYP disabled');
   updateDisplay();
+  announce(`HYP ${state.hyp ? 'enabled' : 'disabled'}`);
 }
 
 function handleControl(action, value) {
@@ -1469,7 +1532,7 @@ document.getElementById('buttonGrid').addEventListener('click', (event) => {
 
   if (state.second && action !== 'toggle-second') {
     state.second = false;
-    secondKey.classList.remove('active');
+    syncKeyPressed(secondKey, false);
     if (secondAction) {
       return handleControl(secondAction, secondValue);
     }
@@ -1521,6 +1584,8 @@ window.addEventListener('keydown', (event) => {
     handleControl('system', 'quit');
   }
 });
+
+window.addEventListener('resize', fitDisplayText);
 
 loadTVM();
 loadWorksheets();

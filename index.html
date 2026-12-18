@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#151718" />
+  <meta name="description" content="FinanceKey Pro: static BA II Plus-style financial calculator with TVM, cash flow, bond, depreciation, and statistics worksheets." />
   <title>FinanceKey Pro Calculator</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -23,6 +25,8 @@
             <span id="ann-hyp" class="annunciator">HYP</span>
             <span id="ann-cpt" class="annunciator">COMPUTE</span>
           </div>
+          <div id="annunciatorStatus" class="sr-only">Active indicators: none</div>
+          <div id="srAnnouncement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
           <div class="screen-main" id="display">0</div>
           <div class="screen-values" id="storedValues">N=0 I/Y=0 PV=0 PMT=0 FV=0</div>
           <div class="screen-sub" id="statusText">Touch keys to start</div>
@@ -35,176 +39,176 @@
             <span>QUIT</span><span>SET</span><span>DEL</span><span>INS</span><span></span>
           </div>
 
-          <button class="key top-key" data-action="func" data-value="cpt" data-second-action="system" data-second-value="quit">
-            <span class="label-primary">CPT</span>
+          <button type="button" class="key top-key" data-action="func" data-value="cpt" data-second-action="system" data-second-value="quit" aria-label="CPT, second function QUIT">
+            <span class="label-primary" aria-hidden="true">CPT</span>
           </button>
-          <button class="key top-key enter-key" data-action="equals" data-second-action="system" data-second-value="set">
-            <span class="label-primary">ENTER</span>
+          <button type="button" class="key top-key enter-key" data-action="equals" data-second-action="system" data-second-value="set" aria-label="ENTER, second function SET">
+            <span class="label-primary" aria-hidden="true">ENTER</span>
           </button>
-          <button class="key top-key arrow-key" data-action="edit" data-value="del">
-            <span class="label-primary">&uarr;</span>
+          <button type="button" class="key top-key arrow-key" data-action="edit" data-value="del" aria-label="Up arrow, previous row or backspace">
+            <span class="label-primary" aria-hidden="true">&uarr;</span>
           </button>
-          <button class="key top-key arrow-key" data-action="system" data-value="ins">
-            <span class="label-primary">&darr;</span>
+          <button type="button" class="key top-key arrow-key" data-action="system" data-value="ins" aria-label="Down arrow, next row">
+            <span class="label-primary" aria-hidden="true">&darr;</span>
           </button>
-          <button class="key top-key power-key" data-action="system" data-value="power">
-            <span class="label-primary">ON/OFF</span>
-          </button>
-
-          <button class="key second-key" data-action="toggle-second" id="secondKey">
-            <span class="label-primary">2ND</span>
-          </button>
-          <button class="key function-key" data-action="func" data-value="cf">
-            <span class="label-primary">CF</span>
-          </button>
-          <button class="key function-key" data-action="func" data-value="npv">
-            <span class="label-primary">NPV</span>
-          </button>
-          <button class="key function-key" data-action="func" data-value="irr">
-            <span class="label-primary">IRR</span>
-          </button>
-          <button class="key function-key arrow-key" data-action="edit" data-value="backspace">
-            <span class="label-primary">&rarr;</span>
+          <button type="button" class="key top-key power-key" data-action="system" data-value="power" aria-label="ON/OFF, clear all">
+            <span class="label-primary" aria-hidden="true">ON/OFF</span>
           </button>
 
-          <button class="key tvm-key" data-action="func" data-value="n" data-second-action="func" data-second-value="xpy">
-            <span class="label-secondary">xP/Y</span>
-            <span class="label-primary">N</span>
+          <button type="button" class="key second-key" data-action="toggle-second" id="secondKey" aria-label="2ND, toggle second functions" aria-pressed="false">
+            <span class="label-primary" aria-hidden="true">2ND</span>
           </button>
-          <button class="key tvm-key" data-action="func" data-value="iy" data-second-action="func" data-second-value="py">
-            <span class="label-secondary">P/Y</span>
-            <span class="label-primary">I/Y</span>
+          <button type="button" class="key function-key" data-action="func" data-value="cf" aria-label="CF, cash flow worksheet">
+            <span class="label-primary" aria-hidden="true">CF</span>
           </button>
-          <button class="key tvm-key" data-action="func" data-value="pv" data-second-action="func" data-second-value="amort">
-            <span class="label-secondary">AMORT</span>
-            <span class="label-primary">PV</span>
+          <button type="button" class="key function-key" data-action="func" data-value="npv" aria-label="NPV, net present value worksheet">
+            <span class="label-primary" aria-hidden="true">NPV</span>
           </button>
-          <button class="key tvm-key" data-action="func" data-value="pmt" data-second-action="system" data-second-value="bgn">
-            <span class="label-secondary">BGN</span>
-            <span class="label-primary">PMT</span>
+          <button type="button" class="key function-key" data-action="func" data-value="irr" aria-label="IRR, internal rate of return worksheet">
+            <span class="label-primary" aria-hidden="true">IRR</span>
           </button>
-          <button class="key tvm-key" data-action="func" data-value="fv" data-second-action="func" data-second-value="clr-tvm">
-            <span class="label-secondary">CLR TVM</span>
-            <span class="label-primary">FV</span>
+          <button type="button" class="key function-key arrow-key" data-action="edit" data-value="backspace" aria-label="Backspace">
+            <span class="label-primary" aria-hidden="true">&rarr;</span>
           </button>
 
-          <button class="key function-key" data-action="special" data-value="percent" data-second-action="func" data-second-value="k">
-            <span class="label-secondary">K</span>
-            <span class="label-primary">%</span>
+          <button type="button" class="key tvm-key" data-action="func" data-value="n" data-second-action="func" data-second-value="xpy" aria-label="N, second function xP/Y">
+            <span class="label-secondary" aria-hidden="true">xP/Y</span>
+            <span class="label-primary" aria-hidden="true">N</span>
           </button>
-          <button class="key function-key" data-action="special" data-value="sqrt" data-second-action="func" data-second-value="cy">
-            <span class="label-secondary">C/Y</span>
-            <span class="label-primary">&radic;x</span>
+          <button type="button" class="key tvm-key" data-action="func" data-value="iy" data-second-action="func" data-second-value="py" aria-label="I/Y, second function P/Y">
+            <span class="label-secondary" aria-hidden="true">P/Y</span>
+            <span class="label-primary" aria-hidden="true">I/Y</span>
           </button>
-          <button class="key function-key" data-action="special" data-value="square">
-            <span class="label-primary">x<sup>2</sup></span>
+          <button type="button" class="key tvm-key" data-action="func" data-value="pv" data-second-action="func" data-second-value="amort" aria-label="PV, second function AMORT">
+            <span class="label-secondary" aria-hidden="true">AMORT</span>
+            <span class="label-primary" aria-hidden="true">PV</span>
           </button>
-          <button class="key function-key" data-action="special" data-value="inv" id="key-reciprocal">
-            <span class="label-primary">1/x</span>
+          <button type="button" class="key tvm-key" data-action="func" data-value="pmt" data-second-action="system" data-second-value="bgn" aria-label="PMT, second function BGN">
+            <span class="label-secondary" aria-hidden="true">BGN</span>
+            <span class="label-primary" aria-hidden="true">PMT</span>
           </button>
-          <button class="key operator-key" data-action="operator" data-value="/" data-second-action="special" data-second-value="rand">
-            <span class="label-secondary">RAND</span>
-            <span class="label-primary">&divide;</span>
-          </button>
-
-          <button class="key function-key" data-action="toggle-inv" data-second-action="system" data-second-value="hyp" id="invKey">
-            <span class="label-secondary">HYP</span>
-            <span class="label-primary">INV</span>
-          </button>
-          <button class="key function-key" data-action="paren" data-value="open" data-second-action="special" data-second-value="sin">
-            <span class="label-secondary">SIN</span>
-            <span class="label-primary">(</span>
-          </button>
-          <button class="key function-key" data-action="paren" data-value="close" data-second-action="special" data-second-value="cos">
-            <span class="label-secondary">COS</span>
-            <span class="label-primary">)</span>
-          </button>
-          <button class="key function-key" data-action="func" data-value="xpowy" data-second-action="special" data-second-value="tan">
-            <span class="label-secondary">TAN</span>
-            <span class="label-primary">y<sup>x</sup></span>
-          </button>
-          <button class="key operator-key" data-action="operator" data-value="*" data-second-action="special" data-second-value="factorial">
-            <span class="label-secondary">x!</span>
-            <span class="label-primary">&times;</span>
+          <button type="button" class="key tvm-key" data-action="func" data-value="fv" data-second-action="func" data-second-value="clr-tvm" aria-label="FV, second function CLR TVM">
+            <span class="label-secondary" aria-hidden="true">CLR TVM</span>
+            <span class="label-primary" aria-hidden="true">FV</span>
           </button>
 
-          <button class="key function-key" data-action="special" data-value="ln" data-second-action="special" data-second-value="exp">
-            <span class="label-secondary">e<sup>x</sup></span>
-            <span class="label-primary">LN</span>
+          <button type="button" class="key function-key" data-action="special" data-value="percent" data-second-action="func" data-second-value="k" aria-label="Percent, second function K">
+            <span class="label-secondary" aria-hidden="true">K</span>
+            <span class="label-primary" aria-hidden="true">%</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="7" data-second-action="system" data-second-value="data">
-            <span class="label-secondary">DATA</span>
-            <span class="label-primary">7</span>
+          <button type="button" class="key function-key" data-action="special" data-value="sqrt" data-second-action="func" data-second-value="cy" aria-label="Square root, second function C/Y">
+            <span class="label-secondary" aria-hidden="true">C/Y</span>
+            <span class="label-primary" aria-hidden="true">&radic;x</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="8" data-second-action="func" data-second-value="stats">
-            <span class="label-secondary">STAT</span>
-            <span class="label-primary">8</span>
+          <button type="button" class="key function-key" data-action="special" data-value="square" aria-label="x squared">
+            <span class="label-primary" aria-hidden="true">x<sup>2</sup></span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="9" data-second-action="func" data-second-value="bond">
-            <span class="label-secondary">BOND</span>
-            <span class="label-primary">9</span>
+          <button type="button" class="key function-key" data-action="special" data-value="inv" id="key-reciprocal" aria-label="1 over x, reciprocal">
+            <span class="label-primary" aria-hidden="true">1/x</span>
           </button>
-          <button class="key operator-key" data-action="operator" data-value="-" data-second-action="operator" data-second-value="npr">
-            <span class="label-secondary">nPr</span>
-            <span class="label-primary">&minus;</span>
+          <button type="button" class="key operator-key" data-action="operator" data-value="/" data-second-action="special" data-second-value="rand" aria-label="Divide, second function RAND">
+            <span class="label-secondary" aria-hidden="true">RAND</span>
+            <span class="label-primary" aria-hidden="true">&divide;</span>
           </button>
 
-          <button class="key function-key" data-action="memory" data-value="sto" data-second-action="special" data-second-value="round">
-            <span class="label-secondary">ROUND</span>
-            <span class="label-primary">STO</span>
+          <button type="button" class="key function-key" data-action="toggle-inv" data-second-action="system" data-second-value="hyp" id="invKey" aria-label="INV, second function HYP" aria-pressed="false">
+            <span class="label-secondary" aria-hidden="true">HYP</span>
+            <span class="label-primary" aria-hidden="true">INV</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="4" data-second-action="func" data-second-value="dep">
-            <span class="label-secondary">DEPR</span>
-            <span class="label-primary">4</span>
+          <button type="button" class="key function-key" data-action="paren" data-value="open" data-second-action="special" data-second-value="sin" aria-label="Open parenthesis, second function SIN">
+            <span class="label-secondary" aria-hidden="true">SIN</span>
+            <span class="label-primary" aria-hidden="true">(</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="5" data-second-action="func" data-second-value="pctchange">
-            <span class="label-secondary">&Delta;%</span>
-            <span class="label-primary">5</span>
+          <button type="button" class="key function-key" data-action="paren" data-value="close" data-second-action="special" data-second-value="cos" aria-label="Close parenthesis, second function COS">
+            <span class="label-secondary" aria-hidden="true">COS</span>
+            <span class="label-primary" aria-hidden="true">)</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="6" data-second-action="func" data-second-value="breakeven">
-            <span class="label-secondary">BRKEVN</span>
-            <span class="label-primary">6</span>
+          <button type="button" class="key function-key" data-action="func" data-value="xpowy" data-second-action="special" data-second-value="tan" aria-label="y to the power of x, second function TAN">
+            <span class="label-secondary" aria-hidden="true">TAN</span>
+            <span class="label-primary" aria-hidden="true">y<sup>x</sup></span>
           </button>
-          <button class="key operator-key" data-action="operator" data-value="+" data-second-action="operator" data-second-value="ncr">
-            <span class="label-secondary">nCr</span>
-            <span class="label-primary">+</span>
-          </button>
-
-          <button class="key function-key" data-action="memory" data-value="mrc">
-            <span class="label-primary">RCL</span>
-          </button>
-          <button class="key number-key" data-action="digit" data-value="1" data-second-action="func" data-second-value="date">
-            <span class="label-secondary">DATE</span>
-            <span class="label-primary">1</span>
-          </button>
-          <button class="key number-key" data-action="digit" data-value="2" data-second-action="system" data-second-value="iconv">
-            <span class="label-secondary">ICONV</span>
-            <span class="label-primary">2</span>
-          </button>
-          <button class="key number-key" data-action="digit" data-value="3" data-second-action="func" data-second-value="profit">
-            <span class="label-secondary">PROFIT</span>
-            <span class="label-primary">3</span>
-          </button>
-          <button class="key operator-key" data-action="equals" data-second-action="system" data-second-value="ans">
-            <span class="label-secondary">ANS</span>
-            <span class="label-primary">=</span>
+          <button type="button" class="key operator-key" data-action="operator" data-value="*" data-second-action="special" data-second-value="factorial" aria-label="Multiply, second function x factorial">
+            <span class="label-secondary" aria-hidden="true">x!</span>
+            <span class="label-primary" aria-hidden="true">&times;</span>
           </button>
 
-          <button class="key clear-key" data-action="system" data-value="clear-entry" data-second-action="system" data-second-value="clrwork">
-            <span class="label-secondary">CLR WORK</span>
-            <span class="label-primary">CE/C</span>
+          <button type="button" class="key function-key" data-action="special" data-value="ln" data-second-action="special" data-second-value="exp" aria-label="LN natural log, second function e to the x">
+            <span class="label-secondary" aria-hidden="true">e<sup>x</sup></span>
+            <span class="label-primary" aria-hidden="true">LN</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="0" data-second-action="system" data-second-value="mem">
-            <span class="label-secondary">MEM</span>
-            <span class="label-primary">0</span>
+          <button type="button" class="key number-key" data-action="digit" data-value="7" data-second-action="system" data-second-value="data" aria-label="7, second function DATA">
+            <span class="label-secondary" aria-hidden="true">DATA</span>
+            <span class="label-primary" aria-hidden="true">7</span>
           </button>
-          <button class="key number-key" data-action="decimal" data-second-action="system" data-second-value="format">
-            <span class="label-secondary">FORMAT</span>
-            <span class="label-primary">.</span>
+          <button type="button" class="key number-key" data-action="digit" data-value="8" data-second-action="func" data-second-value="stats" aria-label="8, second function STAT">
+            <span class="label-secondary" aria-hidden="true">STAT</span>
+            <span class="label-primary" aria-hidden="true">8</span>
           </button>
-          <button class="key number-key" data-action="sign" data-second-action="system" data-second-value="reset">
-            <span class="label-secondary">RESET</span>
-            <span class="label-primary">+/&minus;</span>
+          <button type="button" class="key number-key" data-action="digit" data-value="9" data-second-action="func" data-second-value="bond" aria-label="9, second function BOND">
+            <span class="label-secondary" aria-hidden="true">BOND</span>
+            <span class="label-primary" aria-hidden="true">9</span>
+          </button>
+          <button type="button" class="key operator-key" data-action="operator" data-value="-" data-second-action="operator" data-second-value="npr" aria-label="Minus, second function nPr">
+            <span class="label-secondary" aria-hidden="true">nPr</span>
+            <span class="label-primary" aria-hidden="true">&minus;</span>
+          </button>
+
+          <button type="button" class="key function-key" data-action="memory" data-value="sto" data-second-action="special" data-second-value="round" aria-label="STO store memory, second function ROUND">
+            <span class="label-secondary" aria-hidden="true">ROUND</span>
+            <span class="label-primary" aria-hidden="true">STO</span>
+          </button>
+          <button type="button" class="key number-key" data-action="digit" data-value="4" data-second-action="func" data-second-value="dep" aria-label="4, second function DEPR">
+            <span class="label-secondary" aria-hidden="true">DEPR</span>
+            <span class="label-primary" aria-hidden="true">4</span>
+          </button>
+          <button type="button" class="key number-key" data-action="digit" data-value="5" data-second-action="func" data-second-value="pctchange" aria-label="5, second function percent change">
+            <span class="label-secondary" aria-hidden="true">&Delta;%</span>
+            <span class="label-primary" aria-hidden="true">5</span>
+          </button>
+          <button type="button" class="key number-key" data-action="digit" data-value="6" data-second-action="func" data-second-value="breakeven" aria-label="6, second function BRKEVN">
+            <span class="label-secondary" aria-hidden="true">BRKEVN</span>
+            <span class="label-primary" aria-hidden="true">6</span>
+          </button>
+          <button type="button" class="key operator-key" data-action="operator" data-value="+" data-second-action="operator" data-second-value="ncr" aria-label="Plus, second function nCr">
+            <span class="label-secondary" aria-hidden="true">nCr</span>
+            <span class="label-primary" aria-hidden="true">+</span>
+          </button>
+
+          <button type="button" class="key function-key" data-action="memory" data-value="mrc" aria-label="RCL recall memory">
+            <span class="label-primary" aria-hidden="true">RCL</span>
+          </button>
+          <button type="button" class="key number-key" data-action="digit" data-value="1" data-second-action="func" data-second-value="date" aria-label="1, second function DATE">
+            <span class="label-secondary" aria-hidden="true">DATE</span>
+            <span class="label-primary" aria-hidden="true">1</span>
+          </button>
+          <button type="button" class="key number-key" data-action="digit" data-value="2" data-second-action="system" data-second-value="iconv" aria-label="2, second function ICONV">
+            <span class="label-secondary" aria-hidden="true">ICONV</span>
+            <span class="label-primary" aria-hidden="true">2</span>
+          </button>
+          <button type="button" class="key number-key" data-action="digit" data-value="3" data-second-action="func" data-second-value="profit" aria-label="3, second function PROFIT">
+            <span class="label-secondary" aria-hidden="true">PROFIT</span>
+            <span class="label-primary" aria-hidden="true">3</span>
+          </button>
+          <button type="button" class="key operator-key" data-action="equals" data-second-action="system" data-second-value="ans" aria-label="Equals, second function ANS">
+            <span class="label-secondary" aria-hidden="true">ANS</span>
+            <span class="label-primary" aria-hidden="true">=</span>
+          </button>
+
+          <button type="button" class="key clear-key" data-action="system" data-value="clear-entry" data-second-action="system" data-second-value="clrwork" aria-label="CE/C clear entry, second function CLR WORK">
+            <span class="label-secondary" aria-hidden="true">CLR WORK</span>
+            <span class="label-primary" aria-hidden="true">CE/C</span>
+          </button>
+          <button type="button" class="key number-key" data-action="digit" data-value="0" data-second-action="system" data-second-value="mem" aria-label="0, second function MEM">
+            <span class="label-secondary" aria-hidden="true">MEM</span>
+            <span class="label-primary" aria-hidden="true">0</span>
+          </button>
+          <button type="button" class="key number-key" data-action="decimal" data-second-action="system" data-second-value="format" aria-label="Decimal point, second function FORMAT">
+            <span class="label-secondary" aria-hidden="true">FORMAT</span>
+            <span class="label-primary" aria-hidden="true">.</span>
+          </button>
+          <button type="button" class="key number-key" data-action="sign" data-second-action="system" data-second-value="reset" aria-label="Plus or minus sign, second function RESET">
+            <span class="label-secondary" aria-hidden="true">RESET</span>
+            <span class="label-primary" aria-hidden="true">+/&minus;</span>
           </button>
         </div>
       </div>
