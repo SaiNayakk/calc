@@ -42,6 +42,14 @@ const WORKSHEET_TRIGGERS = {
   stats: 'STAT',
   mem: 'MEM',
   format: 'FORMAT',
+  amort: 'AMORT',
+  dep: 'DEPR',
+  bond: 'BOND',
+  date: 'DATE',
+  breakeven: 'BRKEVN',
+  profit: 'PROFIT',
+  pctchange: 'PCT_CHANGE',
+  iconv: 'ICONV',
 };
 
 let cptFlashTimer = null;
@@ -1263,70 +1271,6 @@ function handleTVM(variable) {
   }
 }
 
-function computeAmort() {
-  const { PV, IY, N } = state.tvm;
-  const i = IY / 100;
-  let payment = 0;
-  if (i === 0) payment = PV / N;
-  else payment = PV * (i / (1 - Math.pow(1 + i, -N)));
-  state.current = String(round(payment));
-  state.waitingForOperand = true;
-  state.mode = 'AMORT';
-  setStatus('Amortization payment');
-  updateDisplay();
-}
-
-function computeDepreciation() {
-  const cost = state.tvm.PV;
-  const salvage = state.tvm.FV;
-  const life = state.tvm.N || 1;
-  const amount = (cost - salvage) / life;
-  state.current = String(round(amount));
-  state.waitingForOperand = true;
-  state.mode = 'DEP';
-  setStatus('Depreciation (straight-line)');
-  updateDisplay();
-}
-
-function computeBond() {
-  const par = state.tvm.FV || 1000;
-  const couponRate = state.tvm.IY / 100;
-  const yieldRate = state.tvm.PV / 100;
-  const years = state.tvm.N;
-  const coupon = par * couponRate;
-  let price = 0;
-  for (let t = 1; t <= years; t++) {
-    price += coupon / Math.pow(1 + yieldRate, t);
-  }
-  price += par / Math.pow(1 + yieldRate, years);
-  state.current = String(round(price));
-  state.waitingForOperand = true;
-  state.mode = 'BOND';
-  setStatus('Bond price calculated');
-  updateDisplay();
-}
-
-function computeBreakeven() {
-  const fixedCost = state.tvm.PV;
-  const margin = state.tvm.PMT;
-  const result = margin === 0 ? 0 : fixedCost / margin;
-  state.current = String(round(result));
-  state.waitingForOperand = true;
-  state.mode = 'BREAKEVEN';
-  setStatus('Breakeven calculated');
-  updateDisplay();
-}
-
-function computeProfit() {
-  const value = parseFloat(state.current);
-  const result = value * 1.15;
-  state.current = String(round(result));
-  state.waitingForOperand = true;
-  state.mode = 'PROFIT';
-  setStatus('Profit target estimated');
-  updateDisplay();
-}
-
 function handleSystem(command) {
   if (WORKSHEET_TRIGGERS[command]) {
     openWorksheet(WORKSHEET_TRIGGERS[command]);
@@ -1365,9 +1309,6 @@ function handleSystem(command) {
       break;
     case 'clear-entry':
       clearEntry();
-      break;
-    case 'iconv':
-      setStatus('ICONV mode');
       break;
     case 'bgn':
       toggleBGN();
@@ -1503,23 +1444,8 @@ function handleControl(action, value) {
       case 'cpt':
         handleCPT();
         break;
-      case 'amort':
-        computeAmort();
-        break;
-      case 'dep':
-        computeDepreciation();
-        break;
-      case 'bond':
-        computeBond();
-        break;
       case 'clr-tvm':
         clearTVM();
-        break;
-      case 'breakeven':
-        computeBreakeven();
-        break;
-      case 'profit':
-        computeProfit();
         break;
       case 'xpowy':
         applyOperator('^');

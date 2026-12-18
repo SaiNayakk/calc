@@ -157,7 +157,7 @@
             <span class="label-secondary">DEPR</span>
             <span class="label-primary">4</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="5" data-second-action="special" data-second-value="percent">
+          <button class="key number-key" data-action="digit" data-value="5" data-second-action="func" data-second-value="pctchange">
             <span class="label-secondary">&Delta;%</span>
             <span class="label-primary">5</span>
           </button>
@@ -173,7 +173,7 @@
           <button class="key function-key" data-action="memory" data-value="mrc">
             <span class="label-primary">RCL</span>
           </button>
-          <button class="key number-key" data-action="digit" data-value="1">
+          <button class="key number-key" data-action="digit" data-value="1" data-second-action="func" data-second-value="date">
             <span class="label-secondary">DATE</span>
             <span class="label-primary">1</span>
           </button>
@@ -213,8 +213,10 @@
   <script src="lib/tvm.js"></script>
   <script src="lib/cashflow.js"></script>
   <script src="lib/stats.js"></script>
+  <script src="lib/worksheets.js"></script>
   <script src="ui/worksheet.js"></script>
   <script src="ui/worksheets-system.js"></script>
+  <script src="ui/worksheets-finance.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

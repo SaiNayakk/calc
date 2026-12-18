@@ -228,8 +228,13 @@ function createHarness(initialStorage = {}) {
     ANS: { secondValue: 'ans' },
     ROUND: { secondValue: 'round' },
     'CLR WORK': { secondValue: 'clrwork' },
-    'Δ%': { secondaryLabel: '&Delta;%' },
-    DATE: { secondaryLabel: 'DATE' },
+    'Δ%': { secondValue: 'pctchange' },
+    DATE: { secondValue: 'date' },
+    AMORT: { secondValue: 'amort' },
+    DEPR: { secondValue: 'dep' },
+    BOND: { secondValue: 'bond' },
+    BRKEVN: { secondValue: 'breakeven' },
+    PROFIT: { secondValue: 'profit' },
     MEM: { secondValue: 'mem' },
     FORMAT: { secondValue: 'format' },
     RESET: { secondValue: 'reset' },
@@ -990,11 +995,33 @@ test('2ND SET outside a worksheet leaves state intact', () => {
   assert.equal(ui.mode.textContent, 'Mode: BASIC');
 });
 
-test(
-  'remaining 2ND worksheet keys (ICONV, DATE, Δ%, AMORT, DEPR, BOND, BRKEVN, PROFIT) wire to full worksheets',
-  { todo: 'ICONV/INS only set status, DATE lacks data-second-action, Δ% invokes percent, and AMORT/DEPR/BOND/BRKEVN/PROFIT use legacy stubs' },
-  () => {
-    const ui = createHarness();
-    assert.ok(ui.findButton({ secondaryLabel: 'DATE' }).dataset.secondAction);
+test('remaining 2ND worksheet keys (ICONV, DATE, Δ%, AMORT, DEPR, BOND, BRKEVN, PROFIT) wire to full worksheets', () => {
+  const ui = createHarness();
+
+  const dateBtn = ui.findButton({ secondaryLabel: 'DATE' });
+  assert.equal(dateBtn.dataset.secondAction, 'func');
+  assert.equal(dateBtn.dataset.secondValue, 'date');
+
+  const deltaBtn = ui.findButton({ secondaryLabel: '&Delta;%' });
+  assert.equal(deltaBtn.dataset.secondAction, 'func');
+  assert.equal(deltaBtn.dataset.secondValue, 'pctchange');
+
+  const expectedModes = [
+    ['ICONV', 'Mode: ICONV', 'NOM= 0'],
+    ['DATE', 'Mode: DATE', 'DT1= 12.3190'],
+    ['Δ%', 'Mode: Δ%', 'OLD= 0'],
+    ['AMORT', 'Mode: AMORT', 'P1= 1'],
+    ['DEPR', 'Mode: DEPR', 'METHOD= SL'],
+    ['BOND', 'Mode: BOND', 'SDT= 12.3190'],
+    ['BRKEVN', 'Mode: BRKEVN', 'FC= 0'],
+    ['PROFIT', 'Mode: PROFIT', 'CST= 0'],
+  ];
+
+  for (const [key, modeText, firstRowText] of expectedModes) {
+    ui.pressKey(key);
+    assert.equal(ui.mode.textContent, modeText);
+    assert.equal(ui.display.textContent, firstRowText);
+    ui.pressKey('QUIT');
+    assert.equal(ui.mode.textContent, 'Mode: BASIC');
   }
-);
+});
