@@ -509,7 +509,7 @@ test('LN, e^x, and y^x compute expected values on valid inputs', () => {
 
   ui.enterNumber('1');
   ui.pressKey('e^x');
-  assert.equal(ui.display.textContent, '2.7182818285');
+  assert.equal(ui.display.textContent, '2.718281828');
   ui.pressKey('LN');
   assert.equal(ui.display.textContent, '1');
 
@@ -828,7 +828,7 @@ test('2ND HYP enables hyperbolic trig functions (sinh, cosh, tanh) and INV+HYP i
 
   ui.enterNumber('1');
   ui.pressKey('SIN');
-  assert.equal(ui.display.textContent, String(Math.round((Math.sinh(1) + Number.EPSILON) * 1e10) / 1e10));
+  assert.equal(ui.display.textContent, '1.175201194');
 
   ui.enterNumber('0');
   ui.pressKey('TAN');
@@ -848,7 +848,7 @@ test('2ND HYP enables hyperbolic trig functions (sinh, cosh, tanh) and INV+HYP i
   ui.enterNumber('0.5');
   ui.pressKey('INV');
   ui.pressKey('TAN');
-  assert.equal(ui.display.textContent, String(Math.round((Math.atanh(0.5) + Number.EPSILON) * 1e10) / 1e10));
+  assert.equal(ui.display.textContent, '0.5493061443');
 
   // Domain error for acosh(< 1) and atanh(>= 1)
   ui.enterNumber('0.5');

@@ -5,10 +5,6 @@
   const MAX_CF_GROUPS = 32;
   const STAT_MODELS = ['LIN', 'LN', 'EXP', 'PWR', '1-V'];
 
-  function roundVal(value) {
-    return Math.round((value + Number.EPSILON) * 1e10) / 1e10;
-  }
-
   function formatIndex(n) {
     return String(n).padStart(2, '0');
   }
@@ -162,7 +158,7 @@
         if (!api) return { error: 'Cash flow engine not loaded' };
         const res = computeFn(api);
         if (res.error) return res;
-        cf.computed[id] = roundVal(res.value);
+        cf.computed[id] = res.value;
         return res;
       },
     };
@@ -358,7 +354,7 @@
         const pts = getEnteredPoints(statState);
         const res = computeFn(api, pts);
         if (res.error) return res;
-        statState.computed[id] = roundVal(res.value);
+        statState.computed[id] = res.value;
         return res;
       },
     };
@@ -455,7 +451,7 @@
             if (reg.error) return reg;
             const res = api.predictX(m, reg.a, reg.b, statState.yPrime);
             if (res.error) return res;
-            statState.xPrime = roundVal(res.value);
+            statState.xPrime = res.value;
             return res;
           },
         },
@@ -475,7 +471,7 @@
             if (reg.error) return reg;
             const res = api.predictY(m, reg.a, reg.b, statState.xPrime);
             if (res.error) return res;
-            statState.yPrime = roundVal(res.value);
+            statState.yPrime = res.value;
             return res;
           },
         },
