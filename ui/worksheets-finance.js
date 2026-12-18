@@ -14,10 +14,6 @@
   let lastAmortKey = '';
   let lastAmortResult = null;
 
-  function roundVal(value) {
-    return Math.round((value + Number.EPSILON) * 1e10) / 1e10;
-  }
-
   function worksheetsApi() {
     return root.FinanceKey && root.FinanceKey.worksheets;
   }
@@ -140,9 +136,9 @@
     if (res.error) return res;
 
     const out = {
-      bal: roundVal(res.balance),
-      prn: roundVal(res.principal),
-      int: roundVal(res.interest),
+      bal: res.balance,
+      prn: res.principal,
+      int: res.interest,
     };
     lastAmortKey = cacheKey;
     lastAmortResult = out;
@@ -269,9 +265,9 @@
           dbRate: deprState.dbRate,
         });
         if (res.error) return res;
-        deprState.computed.DEP = roundVal(res.dep);
-        deprState.computed.RBV = roundVal(res.rbv);
-        deprState.computed.RDV = roundVal(res.rdv);
+        deprState.computed.DEP = res.dep;
+        deprState.computed.RBV = res.rbv;
+        deprState.computed.RDV = res.rdv;
         return { value: res[field] };
       },
     };
@@ -518,10 +514,10 @@
             const params = bondParams(bondState);
             const res = ws.bondYield(Object.assign({}, params, { price: bondState.pri }));
             if (res.error) return res;
-            bondState.yld = roundVal(res.value);
+            bondState.yld = res.value;
             const priced = ws.bondPrice(Object.assign({}, params, { yieldPct: res.value }));
             if (!priced.error) {
-              bondState.ai = roundVal(priced.accrued);
+              bondState.ai = priced.accrued;
             }
             return { value: res.value };
           },
@@ -539,8 +535,8 @@
             if (!ws) return { error: 'Bond engine not loaded' };
             const res = ws.bondPrice(Object.assign({}, bondParams(bondState), { yieldPct: bondState.yld }));
             if (res.error) return res;
-            bondState.pri = roundVal(res.price);
-            bondState.ai = roundVal(res.accrued);
+            bondState.pri = res.price;
+            bondState.ai = res.accrued;
             return { value: res.price };
           },
         },
@@ -554,7 +550,7 @@
             if (!ws) return { error: 'Bond engine not loaded' };
             const res = ws.bondPrice(Object.assign({}, bondParams(bondState), { yieldPct: bondState.yld }));
             if (res.error) return res;
-            bondState.ai = roundVal(res.accrued);
+            bondState.ai = res.accrued;
             return { value: res.accrued };
           },
         },
@@ -695,7 +691,7 @@
           quantity: s.q,
         });
         if (res.error) return res;
-        s[stateField] = roundVal(res.value);
+        s[stateField] = res.value;
         return res;
       },
     };
@@ -749,7 +745,7 @@
         if (!ws) return { error: 'Profit margin engine not loaded' };
         const res = ws.profitMargin(buildOpts(s));
         if (res.error) return res;
-        s[field] = roundVal(res.value);
+        s[field] = res.value;
         return res;
       },
     };
@@ -816,7 +812,7 @@
         if (!ws) return { error: 'Percent change engine not loaded' };
         const res = ws.percentChange(buildOpts(s));
         if (res.error) return res;
-        s[field] = roundVal(res.value);
+        s[field] = res.value;
         return res;
       },
     };
@@ -847,7 +843,7 @@
           compute() {
             const res = solvePeriods(s);
             if (res.error) return res;
-            s.pd = roundVal(res.value);
+            s.pd = res.value;
             return res;
           },
         },
@@ -895,7 +891,7 @@
             if (1 + s.eff / 100 <= 0) return { error: 'EFF must be > -100%' };
             const val = tvm.nominalRate(s.eff, s.cy);
             if (!Number.isFinite(val)) return { error: 'Invalid ICONV inputs' };
-            s.nom = roundVal(val);
+            s.nom = val;
             return { value: val };
           },
         },
@@ -914,7 +910,7 @@
             if (1 + s.nom / 100 / s.cy < 0) return { error: 'NOM rate too low for C/Y' };
             const val = tvm.effectiveRate(s.nom, s.cy);
             if (!Number.isFinite(val)) return { error: 'Invalid ICONV inputs' };
-            s.eff = roundVal(val);
+            s.eff = val;
             return { value: val };
           },
         },
