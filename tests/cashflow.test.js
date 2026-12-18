@@ -42,8 +42,8 @@ test('npv computes textbook present value and matches expanded grouped flows', (
       { amount: 500, count: 1 },
     ],
   };
-  closeTo(cashflow.npv(textbook, 10), -21.0368144252, 1e-6);
-  closeTo(cashflow.npv(textbook, 0), 200, 1e-9);
+  closeTo(cashflow.npv(textbook, 10).value, -21.0368144252, 1e-6);
+  closeTo(cashflow.npv(textbook, 0).value, 200, 1e-9);
 
   const grouped = {
     cf0: -5000,
@@ -62,8 +62,8 @@ test('npv computes textbook present value and matches expanded grouped flows', (
       { amount: 2000, count: 1 },
     ],
   };
-  closeTo(cashflow.npv(grouped, 8), 1696.87158053, 1e-6);
-  closeTo(cashflow.npv(grouped, 8), cashflow.npv(ungrouped, 8), 1e-10);
+  closeTo(cashflow.npv(grouped, 8).value, 1696.87158053, 1e-6);
+  closeTo(cashflow.npv(grouped, 8).value, cashflow.npv(ungrouped, 8).value, 1e-10);
 });
 
 test('nfv computes net future value matching npv * (1 + r)^n', () => {
@@ -75,9 +75,9 @@ test('nfv computes net future value matching npv * (1 + r)^n', () => {
       { amount: 500, count: 1 },
     ],
   };
-  closeTo(cashflow.nfv(textbook, 10), -28, 1e-9);
-  closeTo(cashflow.nfv(textbook, 10), cashflow.npv(textbook, 10) * Math.pow(1.1, 3), 1e-9);
-  closeTo(cashflow.nfv({ cf0: -500, flows: [] }, 10), -500, 1e-9);
+  closeTo(cashflow.nfv(textbook, 10).value, -28, 1e-9);
+  closeTo(cashflow.nfv(textbook, 10).value, cashflow.npv(textbook, 10).value * Math.pow(1.1, 3), 1e-9);
+  closeTo(cashflow.nfv({ cf0: -500, flows: [] }, 10).value, -500, 1e-9);
 });
 
 test('irr solves textbook, negative, high, leading-zero, and grouped cases', () => {
@@ -91,7 +91,7 @@ test('irr solves textbook, negative, high, leading-zero, and grouped cases', () 
   };
   const resTextbook = cashflow.irr(textbook);
   closeTo(resTextbook.value, 8.896339, 1e-4);
-  closeTo(cashflow.npv(textbook, resTextbook.value), 0, 1e-7);
+  closeTo(cashflow.npv(textbook, resTextbook.value).value, 0, 1e-7);
 
   // Single future flow: -1000 -> 1250 => 25%
   closeTo(cashflow.irr({ cf0: -1000, flows: [{ amount: 1250, count: 1 }] }).value, 25, 1e-8);
@@ -149,13 +149,13 @@ test('payback and discountedPayback interpolate within period and report error i
       { amount: 500, count: 1 },
     ],
   };
-  closeTo(cashflow.payback(cf), 2.6, 1e-9);
+  closeTo(cashflow.payback(cf).value, 2.6, 1e-9);
 
   const even = { cf0: -1000, flows: [{ amount: 500, count: 3 }] };
-  closeTo(cashflow.payback(even), 2, 1e-9);
-  closeTo(cashflow.discountedPayback(even, 10), 2.352, 1e-9);
+  closeTo(cashflow.payback(even).value, 2, 1e-9);
+  closeTo(cashflow.discountedPayback(even, 10).value, 2.352, 1e-9);
 
-  closeTo(cashflow.payback({ cf0: 50, flows: [{ amount: 10, count: 1 }] }), 0, 1e-9);
+  closeTo(cashflow.payback({ cf0: 50, flows: [{ amount: 10, count: 1 }] }).value, 0, 1e-9);
 
   const neverPaid = cashflow.payback({ cf0: -1000, flows: [{ amount: 300, count: 2 }] });
   assert.ok(neverPaid.error);
@@ -164,7 +164,7 @@ test('payback and discountedPayback interpolate within period and report error i
     cf0: -1000,
     flows: [{ amount: 300, count: 1 }, { amount: 400, count: 2 }],
   };
-  closeTo(cashflow.payback(paidUndiscUnpaidDisc), 2.75, 1e-9);
+  closeTo(cashflow.payback(paidUndiscUnpaidDisc).value, 2.75, 1e-9);
   assert.ok(cashflow.discountedPayback(paidUndiscUnpaidDisc, 10).error);
 });
 
@@ -177,7 +177,7 @@ test('mirr computes textbook modified internal rate of return and handles invali
       { amount: 500, count: 1 },
     ],
   };
-  closeTo(cashflow.mirr(cf, 10, 12), 9.8156692446, 1e-6);
+  closeTo(cashflow.mirr(cf, 10, 12).value, 9.8156692446, 1e-6);
 
   const mixed = {
     cf0: -1000,
@@ -188,11 +188,11 @@ test('mirr computes textbook modified internal rate of return and handles invali
     ],
   };
   const expectedMixed = (Math.pow(1605 / (1000 + 200 / 1.21), 1 / 3) - 1) * 100;
-  closeTo(cashflow.mirr(mixed, 10, 10), expectedMixed, 1e-8);
+  closeTo(cashflow.mirr(mixed, 10, 10).value, expectedMixed, 1e-8);
 
   // When finance & reinvest rates equal IRR and only CF0 < 0, MIRR == IRR
   const irrVal = cashflow.irr(cf).value;
-  closeTo(cashflow.mirr(cf, irrVal, irrVal), irrVal, 1e-7);
+  closeTo(cashflow.mirr(cf, irrVal, irrVal).value, irrVal, 1e-7);
 
   assert.ok(cashflow.mirr({ cf0: 100, flows: [{ amount: 200, count: 2 }] }, 10, 10).error);
   assert.ok(cashflow.mirr({ cf0: -100, flows: [{ amount: -200, count: 2 }] }, 10, 10).error);

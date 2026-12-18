@@ -98,8 +98,8 @@ test('regress fits LIN, LN, EXP, PWR models and predicts X/Y accurately', () => 
   closeTo(noisy.a, 2.2, 1e-9);
   closeTo(noisy.b, 0.6, 1e-9);
   closeTo(noisy.r, 6 / Math.sqrt(60), 1e-9);
-  closeTo(stats.predictY('LIN', noisy.a, noisy.b, 10), 8.2, 1e-9);
-  closeTo(stats.predictX('LIN', noisy.a, noisy.b, 8.2), 10, 1e-9);
+  closeTo(stats.predictY('LIN', noisy.a, noisy.b, 10).value, 8.2, 1e-9);
+  closeTo(stats.predictX('LIN', noisy.a, noisy.b, 8.2).value, 10, 1e-9);
 
   // LN: y = 3 + 2 ln(x)
   const lnFit = stats.regress(
@@ -113,8 +113,8 @@ test('regress fits LIN, LN, EXP, PWR models and predicts X/Y accurately', () => 
   closeTo(lnFit.a, 3, 1e-9);
   closeTo(lnFit.b, 2, 1e-9);
   closeTo(lnFit.r, 1, 1e-9);
-  closeTo(stats.predictY('LN', lnFit.a, lnFit.b, Math.E), 5, 1e-9);
-  closeTo(stats.predictX('LN', lnFit.a, lnFit.b, 5), Math.E, 1e-9);
+  closeTo(stats.predictY('LN', lnFit.a, lnFit.b, Math.E).value, 5, 1e-9);
+  closeTo(stats.predictX('LN', lnFit.a, lnFit.b, 5).value, Math.E, 1e-9);
 
   // EXP: y = 5 * 2^x
   const expFit = stats.regress(
@@ -124,8 +124,8 @@ test('regress fits LIN, LN, EXP, PWR models and predicts X/Y accurately', () => 
   closeTo(expFit.a, 5, 1e-9);
   closeTo(expFit.b, 2, 1e-9);
   closeTo(expFit.r, 1, 1e-9);
-  closeTo(stats.predictY('EXP', expFit.a, expFit.b, 4), 80, 1e-9);
-  closeTo(stats.predictX('EXP', expFit.a, expFit.b, 80), 4, 1e-9);
+  closeTo(stats.predictY('EXP', expFit.a, expFit.b, 4).value, 80, 1e-9);
+  closeTo(stats.predictX('EXP', expFit.a, expFit.b, 80).value, 4, 1e-9);
 
   // PWR: y = 3 * x^2
   const pwrFit = stats.regress(
@@ -135,8 +135,8 @@ test('regress fits LIN, LN, EXP, PWR models and predicts X/Y accurately', () => 
   closeTo(pwrFit.a, 3, 1e-9);
   closeTo(pwrFit.b, 2, 1e-9);
   closeTo(pwrFit.r, 1, 1e-9);
-  closeTo(stats.predictY('PWR', pwrFit.a, pwrFit.b, 5), 75, 1e-9);
-  closeTo(stats.predictX('PWR', pwrFit.a, pwrFit.b, 75), 5, 1e-9);
+  closeTo(stats.predictY('PWR', pwrFit.a, pwrFit.b, 5).value, 75, 1e-9);
+  closeTo(stats.predictX('PWR', pwrFit.a, pwrFit.b, 75).value, 5, 1e-9);
 });
 
 test('regress, predictY, and predictX return { error } for invalid domains', () => {
