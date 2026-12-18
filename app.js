@@ -15,15 +15,93 @@ const state = {
   inv: false,
   hyp: false,
   cptMode: false,
+  cptFlash: false,
   error: false,
   tvm: { N: 0, IY: 0, PV: 0, PMT: 0, FV: 0, PY: 1, CY: 1, BGN: false },
-  cashflows: [],
+  worksheet: null,
+  worksheets: {},
   lastCptTarget: null,
   lastAnswer: 0,
-  stats: [],
 };
 
 const TVM_STORAGE_KEY = 'financekey_tvm_registers';
+const WORKSHEETS_STORAGE_KEY = 'financekey_worksheets_data';
+
+// Map key commands (from data-value / data-second-value) to registered worksheet IDs.
+const WORKSHEET_TRIGGERS = {
+  cf: 'CF',
+  npv: 'NPV',
+  irr: 'IRR',
+  data: 'DATA',
+  stats: 'STAT',
+};
+
+let cptFlashTimer = null;
+
+function getWorksheetRegistry() {
+  if (typeof WORKSHEETS !== 'undefined') return WORKSHEETS;
+  if (typeof FinanceKey !== 'undefined' && FinanceKey.WORKSHEETS) return FinanceKey.WORKSHEETS;
+  return {};
+}
+
+function getWorksheetStateKey(def) {
+  return def.stateKey || def.id.toLowerCase();
+}
+
+function ensureWorksheetState(def) {
+  const key = getWorksheetStateKey(def);
+  if (!state.worksheets[key]) {
+    state.worksheets[key] = typeof def.initState === 'function' ? def.initState() : {};
+  }
+  return state.worksheets[key];
+}
+
+function saveWorksheets() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(WORKSHEETS_STORAGE_KEY, JSON.stringify(state.worksheets));
+    }
+  } catch (err) {
+    // Ignore storage write errors in restricted environments
+  }
+}
+
+function loadWorksheets() {
+  const registry = getWorksheetRegistry();
+  const seenKeys = new Set();
+  for (const def of Object.values(registry)) {
+    const key = getWorksheetStateKey(def);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    state.worksheets[key] = typeof def.initState === 'function' ? def.initState() : {};
+  }
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(WORKSHEETS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          const loadedKeys = new Set();
+          for (const def of Object.values(registry)) {
+            const key = getWorksheetStateKey(def);
+            if (loadedKeys.has(key)) continue;
+            loadedKeys.add(key);
+            if (parsed[key] && typeof parsed[key] === 'object') {
+              if (typeof def.loadState === 'function') {
+                state.worksheets[key] = def.loadState(parsed[key]);
+              } else {
+                state.worksheets[key] = Object.assign({}, state.worksheets[key], parsed[key]);
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    // Ignore storage parse errors
+  }
+}
 
 function saveTVM() {
   try {
@@ -63,6 +141,26 @@ function loadTVM() {
   }
 }
 
+function clearCptFlash() {
+  if (cptFlashTimer !== null && typeof clearTimeout === 'function') {
+    clearTimeout(cptFlashTimer);
+    cptFlashTimer = null;
+  }
+  state.cptFlash = false;
+}
+
+function flashCptAnnunciator() {
+  clearCptFlash();
+  state.cptFlash = true;
+  if (typeof setTimeout === 'function') {
+    cptFlashTimer = setTimeout(() => {
+      cptFlashTimer = null;
+      state.cptFlash = false;
+      updateAnnunciators();
+    }, 600);
+  }
+}
+
 function updateAnnunciators() {
   const ann2nd = document.getElementById('ann-2nd');
   const annBgn = document.getElementById('ann-bgn');
@@ -74,21 +172,84 @@ function updateAnnunciators() {
   if (annBgn) annBgn.classList.toggle('active', Boolean(state.tvm.BGN));
   if (annInv) annInv.classList.toggle('active', Boolean(state.inv));
   if (annHyp) annHyp.classList.toggle('active', Boolean(state.hyp));
-  if (annCpt) annCpt.classList.toggle('active', Boolean(state.cptMode));
+  if (annCpt) annCpt.classList.toggle('active', Boolean(state.cptMode || state.cptFlash));
+}
+
+function formatWorksheetValue(value) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(round(value));
+  return '0';
+}
+
+function getActiveWorksheetContext() {
+  if (!state.worksheet) return null;
+  const registry = getWorksheetRegistry();
+  const def = registry[state.worksheet.id];
+  if (!def) return null;
+  const wsState = ensureWorksheetState(def);
+  const rows = def.rows(wsState, state);
+  if (!rows || rows.length === 0) return null;
+  if (state.worksheet.rowIndex >= rows.length) {
+    state.worksheet.rowIndex = rows.length - 1;
+  }
+  if (state.worksheet.rowIndex < 0) {
+    state.worksheet.rowIndex = 0;
+  }
+  return { def, wsState, rows, row: rows[state.worksheet.rowIndex] };
 }
 
 function updateDisplay() {
-  displayEl.textContent = state.current;
-  storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
-  modeEl.textContent = `Mode: ${state.mode}`;
+  const ctx = !state.error ? getActiveWorksheetContext() : null;
+  if (state.error) {
+    displayEl.textContent = 'Error';
+    displayEl.classList.remove('worksheet-display');
+    const errCtx = getActiveWorksheetContext();
+    if (errCtx) {
+      storedEl.textContent = `${errCtx.def.title} Row ${state.worksheet.rowIndex + 1}/${errCtx.rows.length}`;
+      modeEl.textContent = `Mode: ${errCtx.def.title}`;
+    } else {
+      storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
+      modeEl.textContent = `Mode: ${state.mode}`;
+    }
+  } else if (ctx) {
+    const valStr = state.worksheet.dirty ? state.worksheet.entry : formatWorksheetValue(ctx.row.get());
+    displayEl.textContent = `${ctx.row.label}= ${valStr}`;
+    displayEl.classList.add('worksheet-display');
+    storedEl.textContent = `${ctx.def.title} Row ${state.worksheet.rowIndex + 1}/${ctx.rows.length}`;
+    modeEl.textContent = `Mode: ${ctx.def.title}`;
+  } else {
+    displayEl.textContent = state.current;
+    displayEl.classList.remove('worksheet-display');
+    storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
+    modeEl.textContent = `Mode: ${state.mode}`;
+  }
   updateAnnunciators();
+}
+
+function triggerError(message) {
+  state.error = true;
+  state.cptMode = false;
+  clearCptFlash();
+  state.lastCptTarget = null;
+  state.waitingForOperand = true;
+  if (!state.worksheet) {
+    state.current = 'Error';
+  }
+  setStatus(message);
+  updateDisplay();
 }
 
 function clearError() {
   if (!state.error) return;
   state.error = false;
-  state.current = '0';
-  state.waitingForOperand = false;
+  if (state.worksheet) {
+    state.worksheet.entry = '';
+    state.worksheet.dirty = false;
+    state.waitingForOperand = true;
+  } else {
+    state.current = '0';
+    state.waitingForOperand = false;
+  }
   setStatus('Ready');
   updateDisplay();
 }
@@ -97,7 +258,157 @@ function setStatus(message) {
   statusEl.textContent = message;
 }
 
+function openWorksheet(id) {
+  const registry = getWorksheetRegistry();
+  const def = registry[id];
+  if (!def) {
+    setStatus(`Worksheet ${id} not implemented`);
+    return false;
+  }
+  ensureWorksheetState(def);
+  clearCptFlash();
+  state.error = false;
+  state.cptMode = false;
+  state.waitingForOperand = true;
+  state.worksheet = { id: def.id, rowIndex: 0, entry: '', dirty: false };
+  state.mode = def.title;
+  setStatus(`${def.title} worksheet`);
+  updateDisplay();
+  return true;
+}
+
+function closeWorksheet() {
+  if (!state.worksheet) return;
+  clearCptFlash();
+  state.worksheet = null;
+  state.mode = 'BASIC';
+  state.current = '0';
+  state.waitingForOperand = true;
+  setStatus('Worksheet closed');
+  updateDisplay();
+}
+
+function moveWorksheetRow(direction) {
+  const ctx = getActiveWorksheetContext();
+  if (!ctx) return;
+  if (typeof ctx.def.onMove === 'function') {
+    ctx.def.onMove(direction, state.worksheet.rowIndex, ctx.rows, ctx.wsState);
+  }
+  const rows = ctx.def.rows(ctx.wsState, state);
+  const len = rows.length;
+  state.worksheet.rowIndex = ((state.worksheet.rowIndex + direction) % len + len) % len;
+  state.worksheet.entry = '';
+  state.worksheet.dirty = false;
+  state.waitingForOperand = true;
+  const nextRow = rows[state.worksheet.rowIndex];
+  setStatus(`${ctx.def.title}: ${nextRow.label}`);
+  updateDisplay();
+}
+
+function enterWorksheetValue() {
+  const ctx = getActiveWorksheetContext();
+  if (!ctx) return;
+  const { row } = ctx;
+  if (typeof row.set !== 'function' || row.kind === 'choice') {
+    setStatus(row.kind === 'choice' ? 'Press 2ND SET to change' : 'Press CPT to compute');
+    return;
+  }
+  const raw = state.worksheet.dirty ? state.worksheet.entry : String(row.get());
+  const num = parseFloat(raw);
+  if (!Number.isFinite(num)) {
+    triggerError('Invalid numeric entry');
+    return;
+  }
+  const result = row.set(round(num));
+  if (result && result.error) {
+    triggerError(result.error);
+    return;
+  }
+  state.worksheet.entry = '';
+  state.worksheet.dirty = false;
+  state.waitingForOperand = true;
+  saveWorksheets();
+  setStatus(`${row.label} set to ${formatWorksheetValue(row.get())}`);
+  updateDisplay();
+}
+
+function computeWorksheetRow() {
+  const ctx = getActiveWorksheetContext();
+  if (!ctx) return;
+  const { row } = ctx;
+  if (typeof row.compute !== 'function') {
+    setStatus('Press CPT on a computed row');
+    return;
+  }
+  const result = row.compute();
+  if (!result || result.error) {
+    triggerError((result && result.error) || 'Computation error');
+    return;
+  }
+  state.worksheet.entry = '';
+  state.worksheet.dirty = false;
+  state.waitingForOperand = true;
+  state.lastAnswer = result.value;
+  saveWorksheets();
+  flashCptAnnunciator();
+  setStatus(`Computed ${row.label}`);
+  updateDisplay();
+}
+
+function cycleWorksheetChoice() {
+  const ctx = getActiveWorksheetContext();
+  if (!ctx) return;
+  const { row } = ctx;
+  if (row.kind !== 'choice' || !Array.isArray(row.choices) || row.choices.length === 0) {
+    setStatus('SET applies to choice rows');
+    return;
+  }
+  const idx = row.choices.indexOf(row.get());
+  const next = row.choices[(idx + 1) % row.choices.length];
+  row.set(next);
+  state.worksheet.entry = '';
+  state.worksheet.dirty = false;
+  state.waitingForOperand = true;
+  saveWorksheets();
+  setStatus(`${row.label} set to ${next}`);
+  updateDisplay();
+}
+
+function resetActiveWorksheet() {
+  const ctx = getActiveWorksheetContext();
+  if (!ctx) return;
+  const { def, wsState } = ctx;
+  if (typeof def.resetState === 'function') {
+    def.resetState(wsState, state);
+  } else if (typeof def.initState === 'function') {
+    state.worksheets[getWorksheetStateKey(def)] = def.initState();
+  }
+  state.worksheet.rowIndex = 0;
+  state.worksheet.entry = '';
+  state.worksheet.dirty = false;
+  state.waitingForOperand = true;
+  saveWorksheets();
+  setStatus(`${def.title} cleared`);
+  updateDisplay();
+}
+
 function inputDigit(digit) {
+  if (state.worksheet) {
+    const ctx = getActiveWorksheetContext();
+    if (!ctx || typeof ctx.row.set !== 'function' || ctx.row.kind === 'choice') {
+      setStatus(ctx && ctx.row.kind === 'choice' ? 'Press 2ND SET to change' : 'Press CPT to compute');
+      return;
+    }
+    if (!state.worksheet.dirty || state.worksheet.entry === '0') {
+      state.worksheet.entry = digit;
+    } else {
+      state.worksheet.entry += digit;
+    }
+    state.worksheet.dirty = true;
+    state.waitingForOperand = false;
+    updateDisplay();
+    return;
+  }
   if (state.waitingForOperand || state.current === '0') {
     state.current = digit;
     state.waitingForOperand = false;
@@ -108,6 +419,22 @@ function inputDigit(digit) {
 }
 
 function inputDecimal() {
+  if (state.worksheet) {
+    const ctx = getActiveWorksheetContext();
+    if (!ctx || typeof ctx.row.set !== 'function' || ctx.row.kind === 'choice') {
+      setStatus(ctx && ctx.row.kind === 'choice' ? 'Press 2ND SET to change' : 'Press CPT to compute');
+      return;
+    }
+    if (!state.worksheet.dirty) {
+      state.worksheet.entry = '0.';
+    } else if (!state.worksheet.entry.includes('.')) {
+      state.worksheet.entry += '.';
+    }
+    state.worksheet.dirty = true;
+    state.waitingForOperand = false;
+    updateDisplay();
+    return;
+  }
   if (state.waitingForOperand) {
     state.current = '0.';
     state.waitingForOperand = false;
@@ -118,13 +445,13 @@ function inputDecimal() {
 }
 
 function clearAll() {
+  clearCptFlash();
   state.current = '0';
   state.previous = null;
   state.operator = null;
   state.waitingForOperand = false;
+  state.worksheet = null;
   state.mode = 'BASIC';
-  state.cashflows = [];
-  state.stats = [];
   state.lastCptTarget = null;
   state.cptMode = false;
   state.error = false;
@@ -137,6 +464,18 @@ function clearAll() {
 }
 
 function clearEntry() {
+  if (state.worksheet) {
+    if (state.worksheet.dirty) {
+      state.worksheet.entry = '';
+      state.worksheet.dirty = false;
+      state.waitingForOperand = true;
+      setStatus('Entry cleared');
+      updateDisplay();
+    } else {
+      closeWorksheet();
+    }
+    return;
+  }
   state.current = '0';
   state.waitingForOperand = false;
   setStatus('Entry cleared');
@@ -160,8 +499,19 @@ function clearTVM() {
 }
 
 function clearWork() {
-  state.cashflows = [];
-  state.stats = [];
+  if (state.worksheet) {
+    resetActiveWorksheet();
+    return;
+  }
+  const registry = getWorksheetRegistry();
+  const seenKeys = new Set();
+  for (const def of Object.values(registry)) {
+    const key = getWorksheetStateKey(def);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    state.worksheets[key] = typeof def.initState === 'function' ? def.initState() : {};
+  }
+  saveWorksheets();
   state.current = '0';
   state.waitingForOperand = true;
   setStatus('Work memory cleared');
@@ -202,18 +552,49 @@ function recallAnswer() {
 }
 
 function backspace() {
+  if (state.worksheet) {
+    if (!state.worksheet.dirty) return;
+    const cur = state.worksheet.entry;
+    if (cur.length > 1 && !(cur.length === 2 && cur.startsWith('-'))) {
+      state.worksheet.entry = cur.slice(0, -1);
+    } else {
+      state.worksheet.entry = '0';
+    }
+    updateDisplay();
+    return;
+  }
   if (state.waitingForOperand) return;
   state.current = state.current.length > 1 ? state.current.slice(0, -1) : '0';
   updateDisplay();
 }
 
 function toggleSign() {
+  if (state.worksheet) {
+    const ctx = getActiveWorksheetContext();
+    if (!ctx || typeof ctx.row.set !== 'function' || ctx.row.kind === 'choice') {
+      return;
+    }
+    if (!state.worksheet.dirty) {
+      const val = ctx.row.get();
+      if (typeof val !== 'number' || val === 0) return;
+      state.worksheet.entry = String(round(-val));
+      state.worksheet.dirty = true;
+      state.waitingForOperand = false;
+    } else {
+      const cur = state.worksheet.entry;
+      if (cur === '0' || cur === '') return;
+      state.worksheet.entry = cur.startsWith('-') ? cur.slice(1) : `-${cur}`;
+    }
+    updateDisplay();
+    return;
+  }
   if (state.current === '0') return;
   state.current = state.current.startsWith('-') ? state.current.slice(1) : `-${state.current}`;
   updateDisplay();
 }
 
 function applyOperator(operator) {
+  if (state.worksheet) return;
   const value = parseFloat(state.current);
   if (state.previous === null) {
     state.previous = value;
@@ -238,6 +619,10 @@ function compute(operator, left, right) {
 }
 
 function handleEquals() {
+  if (state.worksheet) {
+    enterWorksheetValue();
+    return;
+  }
   if (state.operator === null) return;
   const result = compute(state.operator, state.previous, parseFloat(state.current));
   state.current = String(round(result));
@@ -385,6 +770,8 @@ function computeCombination(n, r) {
 }
 
 function setTVMVariable(variable) {
+  state.worksheet = null;
+  clearCptFlash();
   state.mode = 'TVM';
   const value = parseFloat(state.current);
   state.tvm[variable] = round(value);
@@ -420,6 +807,10 @@ function computeTVMTarget(variable) {
 }
 
 function handleCPT() {
+  if (state.worksheet) {
+    computeWorksheetRow();
+    return;
+  }
   state.waitingForOperand = true;
   state.lastCptTarget = null;
   state.cptMode = true;
@@ -434,55 +825,6 @@ function handleTVM(variable) {
   } else {
     setTVMVariable(variable);
   }
-}
-
-function handleCashFlow() {
-  const value = parseFloat(state.current);
-  state.cashflows.push(value);
-  state.current = '0';
-  state.waitingForOperand = true;
-  state.mode = 'CF';
-  setStatus(`Cash flow ${value} stored (${state.cashflows.length})`);
-  updateDisplay();
-}
-
-function computeNPV() {
-  const rate = parseFloat(state.current) / 100;
-  let npv = 0;
-  for (let i = 0; i < state.cashflows.length; i++) {
-    npv += state.cashflows[i] / Math.pow(1 + rate, i + 1);
-  }
-  state.current = String(round(npv));
-  state.waitingForOperand = true;
-  state.mode = 'CF';
-  setStatus('NPV calculated');
-  updateDisplay();
-}
-
-function computeIRR() {
-  const cashflows = state.cashflows;
-  if (cashflows.length === 0) {
-    setStatus('No cashflows yet');
-    return;
-  }
-  let guess = 0.1;
-  for (let iterations = 0; iterations < 80; iterations++) {
-    let f = 0;
-    let df = 0;
-    for (let i = 0; i < cashflows.length; i++) {
-      f += cashflows[i] / Math.pow(1 + guess, i + 1);
-      df -= (i + 1) * cashflows[i] / Math.pow(1 + guess, i + 2);
-    }
-    const next = guess - f / df;
-    if (!isFinite(next)) break;
-    if (Math.abs(next - guess) < 1e-8) break;
-    guess = next;
-  }
-  state.current = String(round(guess * 100));
-  state.waitingForOperand = true;
-  state.mode = 'CF';
-  setStatus('IRR (%) computed');
-  updateDisplay();
 }
 
 function computeAmort() {
@@ -549,35 +891,35 @@ function computeProfit() {
   updateDisplay();
 }
 
-function computeStats() {
-  const value = parseFloat(state.current);
-  state.stats.push(value);
-  const count = state.stats.length;
-  const sum = state.stats.reduce((total, n) => total + n, 0);
-  const average = sum / count;
-  const variance = state.stats.reduce((total, n) => total + Math.pow(n - average, 2), 0) / count;
-  const stdev = Math.sqrt(variance);
-  state.current = String(round(stdev));
-  state.waitingForOperand = true;
-  state.mode = 'STAT';
-  setStatus(`STAT n=${count} sigma=${round(stdev)}`);
-  updateDisplay();
-}
-
 function handleSystem(command) {
+  if (WORKSHEET_TRIGGERS[command]) {
+    openWorksheet(WORKSHEET_TRIGGERS[command]);
+    return;
+  }
   switch (command) {
     case 'quit':
+      if (state.worksheet) {
+        closeWorksheet();
+      } else {
+        clearAll();
+      }
+      break;
     case 'power':
       clearAll();
       break;
     case 'set':
-      setStatus('SET mode');
+      if (state.worksheet) {
+        cycleWorksheetChoice();
+      } else {
+        setStatus('SET mode');
+      }
       break;
     case 'ins':
-      setStatus('INS mode');
-      break;
-    case 'data':
-      setStatus('DATA mode');
+      if (state.worksheet) {
+        moveWorksheetRow(1);
+      } else {
+        setStatus('INS mode');
+      }
       break;
     case 'clrwork':
       clearWork();
@@ -613,7 +955,11 @@ function handleSystem(command) {
 
 function handleEdit(command) {
   if (command === 'del') {
-    backspace();
+    if (state.worksheet) {
+      moveWorksheetRow(-1);
+    } else {
+      backspace();
+    }
   }
 }
 
@@ -657,6 +1003,10 @@ function handleControl(action, value) {
   if (action === 'system') return handleSystem(value);
   if (action === 'edit') return handleEdit(value);
   if (action === 'func') {
+    if (WORKSHEET_TRIGGERS[value]) {
+      openWorksheet(WORKSHEET_TRIGGERS[value]);
+      return;
+    }
     switch (value) {
       case 'n':
       case 'iy':
@@ -678,15 +1028,6 @@ function handleControl(action, value) {
       case 'cpt':
         handleCPT();
         break;
-      case 'cf':
-        handleCashFlow();
-        break;
-      case 'npv':
-        computeNPV();
-        break;
-      case 'irr':
-        computeIRR();
-        break;
       case 'amort':
         computeAmort();
         break;
@@ -695,9 +1036,6 @@ function handleControl(action, value) {
         break;
       case 'bond':
         computeBond();
-        break;
-      case 'stats':
-        computeStats();
         break;
       case 'clr-tvm':
         clearTVM();
@@ -766,6 +1104,14 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     clearError();
     handleEquals();
+  } else if (key === 'ArrowUp' && state.worksheet) {
+    event.preventDefault();
+    clearError();
+    moveWorksheetRow(-1);
+  } else if (key === 'ArrowDown' && state.worksheet) {
+    event.preventDefault();
+    clearError();
+    moveWorksheetRow(1);
   } else if (key === 'Backspace') {
     event.preventDefault();
     clearError();
@@ -773,9 +1119,14 @@ window.addEventListener('keydown', (event) => {
   } else if (key === 'Escape') {
     event.preventDefault();
     clearError();
-    clearAll();
+    if (state.worksheet) {
+      closeWorksheet();
+    } else {
+      clearAll();
+    }
   }
 });
 
 loadTVM();
+loadWorksheets();
 updateDisplay();
