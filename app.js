@@ -30,6 +30,7 @@ const state = {
 };
 
 const MAX_PAREN_DEPTH = 15;
+const MAX_ENTRY_DIGITS = 10;
 const TVM_STORAGE_KEY = 'financekey_tvm_registers';
 const WORKSHEETS_STORAGE_KEY = 'financekey_worksheets_data';
 
@@ -199,23 +200,74 @@ function getDecimalPlaces() {
   return 9;
 }
 
+function countDigits(str) {
+  return String(str).replace(/[^0-9]/g, '').length;
+}
+
+function stripTrailingDecimalZeros(str) {
+  return str.includes('.') ? str.replace(/\.?0+$/, '') : str;
+}
+
+function formatScientific(value) {
+  const expStr = value.toExponential(9);
+  const match = /^(-?)(\d(?:\.\d+)?)e([+-]\d+)$/.exec(expStr);
+  if (!match) return 'Error';
+  const sign = match[1];
+  const mantissa = stripTrailingDecimalZeros(match[2]);
+  const exp = parseInt(match[3], 10);
+  if (exp >= 100) return 'Error';
+  return `${sign}${mantissa}E${exp}`;
+}
+
 function formatDisplayNumber(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return 'Error';
   }
   const dec = getDecimalPlaces();
+  if (value === 0) {
+    return dec === 9 ? '0' : (0).toFixed(dec);
+  }
+
+  const absVal = Math.abs(value);
+  const sci = formatScientific(value);
+  if (sci === 'Error') {
+    return 'Error';
+  }
+
+  const sciExp = parseInt(sci.slice(sci.lastIndexOf('E') + 1), 10);
+  if (absVal >= 1e10 || sciExp >= 10 || absVal < 1e-9) {
+    return sci;
+  }
+
   if (dec === 9) {
-    const rounded = round(value);
-    return String(Object.is(rounded, -0) ? 0 : rounded);
+    const prec = value.toPrecision(10);
+    if (prec.includes('e')) {
+      const m = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(prec);
+      if (!m) return sci;
+      const sign = m[1];
+      const intDigit = m[2];
+      const fracDigits = m[3] || '';
+      const exp = parseInt(m[4], 10);
+      if (exp < 0) {
+        const allDigits = (intDigit + fracDigits).replace(/0+$/, '');
+        return `${sign}0.${'0'.repeat(Math.abs(exp) - 1)}${allDigits}`;
+      }
+      return sci;
+    }
+    return stripTrailingDecimalZeros(prec);
   }
-  if (Math.abs(value) >= 1e21) {
-    return value.toExponential(Math.min(dec, 9));
-  }
+
   const factor = Math.pow(10, dec);
   const sign = value < 0 ? -1 : 1;
-  const absRounded = Math.round((Math.abs(value) + Number.EPSILON) * factor) / factor;
-  const clean = absRounded === 0 ? 0 : sign * absRounded;
-  return clean.toFixed(dec);
+  const absRounded = Math.round((absVal + Number.EPSILON) * factor) / factor;
+  if (absRounded === 0) {
+    return sci;
+  }
+  const fixed = (sign * absRounded).toFixed(dec);
+  if (countDigits(fixed) > MAX_ENTRY_DIGITS) {
+    return sci;
+  }
+  return fixed;
 }
 
 function getCurrentNumber() {
@@ -243,7 +295,7 @@ function setCurrentNumeric(value) {
 function formatWorksheetValue(value, row) {
   if (typeof value === 'string') return value;
   if (row && row.rawDisplay) return String(value);
-  if (typeof value === 'number' && Number.isFinite(value)) return formatDisplayNumber(value);
+  if (typeof value === 'number') return formatDisplayNumber(value);
   return '0';
 }
 
@@ -287,8 +339,13 @@ function updateDisplay() {
     }
   } else if (ctx) {
     const valStr = state.worksheet.dirty ? state.worksheet.entry : formatWorksheetValue(ctx.row.get(), ctx.row);
-    displayEl.textContent = `${ctx.row.label}= ${valStr}`;
-    displayEl.classList.add('worksheet-display');
+    if (!state.worksheet.dirty && valStr === 'Error') {
+      displayEl.textContent = 'Error';
+      displayEl.classList.remove('worksheet-display');
+    } else {
+      displayEl.textContent = `${ctx.row.label}= ${valStr}`;
+      displayEl.classList.add('worksheet-display');
+    }
     storedEl.textContent = `${ctx.def.title} Row ${state.worksheet.rowIndex + 1}/${ctx.rows.length}`;
     modeEl.textContent = `Mode: ${ctx.def.title}`;
   } else {
@@ -329,6 +386,7 @@ function clearError() {
   state.error = false;
   if (state.worksheet) {
     state.worksheet.entry = '';
+    state.worksheet.entryValue = null;
     state.worksheet.dirty = false;
     state.waitingForOperand = true;
   } else {
@@ -358,7 +416,7 @@ function openWorksheet(id) {
   state.pendingMemory = null;
   state.pendingReset = false;
   state.waitingForOperand = true;
-  state.worksheet = { id: def.id, rowIndex: 0, entry: '', dirty: false };
+  state.worksheet = { id: def.id, rowIndex: 0, entry: '', entryValue: null, dirty: false };
   state.mode = def.title;
   setStatus(`${def.title} worksheet`);
   updateDisplay();
@@ -387,6 +445,7 @@ function moveWorksheetRow(direction) {
   const len = rows.length;
   state.worksheet.rowIndex = ((state.worksheet.rowIndex + direction) % len + len) % len;
   state.worksheet.entry = '';
+  state.worksheet.entryValue = null;
   state.worksheet.dirty = false;
   state.waitingForOperand = true;
   const nextRow = rows[state.worksheet.rowIndex];
@@ -402,18 +461,31 @@ function enterWorksheetValue() {
     setStatus(row.kind === 'choice' ? 'Press 2ND SET to change' : 'Press CPT to compute');
     return;
   }
-  const raw = state.worksheet.dirty ? state.worksheet.entry : String(row.get());
-  const num = parseFloat(raw);
+  let num;
+  if (state.worksheet.dirty) {
+    num =
+      state.worksheet.entryValue !== null
+        ? state.worksheet.entryValue
+        : parseFloat(state.worksheet.entry);
+  } else {
+    const current = row.get();
+    num = typeof current === 'number' ? current : parseFloat(String(current));
+  }
   if (!Number.isFinite(num)) {
     triggerError('Invalid numeric entry');
     return;
   }
-  const result = row.set(round(num));
+  if (!row.rawDisplay && formatDisplayNumber(num) === 'Error') {
+    triggerError('Overflow');
+    return;
+  }
+  const result = row.set(num);
   if (result && result.error) {
     triggerError(result.error);
     return;
   }
   state.worksheet.entry = '';
+  state.worksheet.entryValue = null;
   state.worksheet.dirty = false;
   state.waitingForOperand = true;
   saveWorksheets();
@@ -434,7 +506,16 @@ function computeWorksheetRow() {
     triggerError((result && result.error) || 'Computation error');
     return;
   }
+  if (
+    typeof result.value !== 'number' ||
+    !Number.isFinite(result.value) ||
+    (!row.rawDisplay && formatDisplayNumber(result.value) === 'Error')
+  ) {
+    triggerError('Overflow');
+    return;
+  }
   state.worksheet.entry = '';
+  state.worksheet.entryValue = null;
   state.worksheet.dirty = false;
   state.waitingForOperand = true;
   state.lastAnswer = result.value;
@@ -456,6 +537,7 @@ function cycleWorksheetChoice() {
   const next = row.choices[(idx + 1) % row.choices.length];
   row.set(next);
   state.worksheet.entry = '';
+  state.worksheet.entryValue = null;
   state.worksheet.dirty = false;
   state.waitingForOperand = true;
   saveWorksheets();
@@ -474,6 +556,7 @@ function resetActiveWorksheet() {
   }
   state.worksheet.rowIndex = 0;
   state.worksheet.entry = '';
+  state.worksheet.entryValue = null;
   state.worksheet.dirty = false;
   state.waitingForOperand = true;
   saveWorksheets();
@@ -488,9 +571,13 @@ function inputDigit(digit) {
       setStatus(ctx && ctx.row.kind === 'choice' ? 'Press 2ND SET to change' : 'Press CPT to compute');
       return;
     }
-    if (!state.worksheet.dirty || state.worksheet.entry === '0') {
+    if (!state.worksheet.dirty || state.worksheet.entry === '0' || state.worksheet.entryValue !== null) {
       state.worksheet.entry = digit;
+      state.worksheet.entryValue = null;
     } else {
+      if (countDigits(state.worksheet.entry) >= MAX_ENTRY_DIGITS) {
+        return;
+      }
       state.worksheet.entry += digit;
     }
     state.worksheet.dirty = true;
@@ -503,6 +590,9 @@ function inputDigit(digit) {
     state.current = digit;
     state.waitingForOperand = false;
   } else {
+    if (countDigits(state.current) >= MAX_ENTRY_DIGITS) {
+      return;
+    }
     state.current += digit;
   }
   updateDisplay();
@@ -515,8 +605,9 @@ function inputDecimal() {
       setStatus(ctx && ctx.row.kind === 'choice' ? 'Press 2ND SET to change' : 'Press CPT to compute');
       return;
     }
-    if (!state.worksheet.dirty) {
+    if (!state.worksheet.dirty || state.worksheet.entryValue !== null) {
       state.worksheet.entry = '0.';
+      state.worksheet.entryValue = null;
     } else if (!state.worksheet.entry.includes('.')) {
       state.worksheet.entry += '.';
     }
@@ -564,6 +655,7 @@ function clearEntry() {
   if (state.worksheet) {
     if (state.worksheet.dirty) {
       state.worksheet.entry = '';
+      state.worksheet.entryValue = null;
       state.worksheet.dirty = false;
       state.waitingForOperand = true;
       setStatus('Entry cleared');
@@ -727,7 +819,7 @@ function recallAnswer() {
 
 function backspace() {
   if (state.worksheet) {
-    if (!state.worksheet.dirty) return;
+    if (!state.worksheet.dirty || state.worksheet.entryValue !== null) return;
     const cur = state.worksheet.entry;
     if (cur.length > 1 && !(cur.length === 2 && cur.startsWith('-'))) {
       state.worksheet.entry = cur.slice(0, -1);
@@ -753,9 +845,26 @@ function toggleSign() {
     if (!state.worksheet.dirty) {
       const val = ctx.row.get();
       if (typeof val !== 'number' || val === 0) return;
-      state.worksheet.entry = String(round(-val));
+      const negated = -val;
+      const formatted = formatWorksheetValue(negated, ctx.row);
+      if (formatted === 'Error') {
+        triggerError('Overflow');
+        return;
+      }
+      state.worksheet.entry = formatted;
+      state.worksheet.entryValue = negated;
       state.worksheet.dirty = true;
-      state.waitingForOperand = false;
+      state.waitingForOperand = true;
+    } else if (state.worksheet.entryValue !== null) {
+      if (state.worksheet.entryValue === 0) return;
+      const negated = -state.worksheet.entryValue;
+      const formatted = formatWorksheetValue(negated, ctx.row);
+      if (formatted === 'Error') {
+        triggerError('Overflow');
+        return;
+      }
+      state.worksheet.entry = formatted;
+      state.worksheet.entryValue = negated;
     } else {
       const cur = state.worksheet.entry;
       if (cur === '0' || cur === '') return;
@@ -926,10 +1035,6 @@ function handleEquals() {
   }
 }
 
-function round(value) {
-  return Math.round((value + Number.EPSILON) * 1e10) / 1e10;
-}
-
 function getMemoryRegisters() {
   const memDef = getWorksheetRegistry().MEM;
   if (memDef) {
@@ -953,7 +1058,14 @@ function executeMemorySlot(mode, slot) {
         setStatus('Nothing numeric to store');
         return;
       }
-      val = state.worksheet.dirty ? parseFloat(state.worksheet.entry) : ctx.row.get();
+      if (state.worksheet.dirty) {
+        val =
+          state.worksheet.entryValue !== null
+            ? state.worksheet.entryValue
+            : parseFloat(state.worksheet.entry);
+      } else {
+        val = ctx.row.get();
+      }
     } else {
       val = getCurrentNumber();
     }
@@ -978,9 +1090,15 @@ function executeMemorySlot(mode, slot) {
         setStatus(ctx && ctx.row.kind === 'choice' ? 'Press 2ND SET to change' : 'Press CPT to compute');
         return;
       }
-      state.worksheet.entry = String(round(val));
+      const formatted = formatWorksheetValue(val, ctx.row);
+      if (formatted === 'Error') {
+        triggerError('Overflow');
+        return;
+      }
+      state.worksheet.entry = formatted;
+      state.worksheet.entryValue = val;
       state.worksheet.dirty = true;
-      state.waitingForOperand = false;
+      state.waitingForOperand = true;
       setStatus(`Recalled M${slot}`);
       updateDisplay();
       return;
@@ -1049,15 +1167,12 @@ function specialFunction(name) {
     result = Math.exp(value);
     setStatus('e^x');
   } else if (name === 'round') {
-    const dec = getDecimalPlaces();
-    if (dec === 9) {
-      result = round(value);
-    } else {
-      const factor = Math.pow(10, dec);
-      const sign = value < 0 ? -1 : 1;
-      const absRounded = Math.round((Math.abs(value) + Number.EPSILON) * factor) / factor;
-      result = absRounded === 0 ? 0 : sign * absRounded;
+    const formatted = formatDisplayNumber(value);
+    if (formatted === 'Error') {
+      triggerError('Math error');
+      return;
     }
+    result = Number(formatted);
     setStatus('Rounded');
   } else if (name === 'factorial') {
     const res = computeFactorial(value);
@@ -1223,13 +1338,17 @@ function setTVMVariable(variable) {
     triggerError('Invalid number');
     return;
   }
-  state.tvm[variable] = round(value);
+  if (formatDisplayNumber(value) === 'Error') {
+    triggerError('Overflow');
+    return;
+  }
+  state.tvm[variable] = value;
   state.cptMode = false;
   state.lastCptTarget = variable;
   if (!setCurrentNumeric(state.tvm[variable])) return;
   state.waitingForOperand = true;
   saveTVM();
-  setStatus(`${variable} set to ${state.tvm[variable]}`);
+  setStatus(`${variable} set to ${formatDisplayNumber(state.tvm[variable])}`);
   updateDisplay();
 }
 
@@ -1239,8 +1358,12 @@ function computeTVMTarget(variable) {
     triggerError(result.error);
     return;
   }
+  if (formatDisplayNumber(result.value) === 'Error') {
+    triggerError('Overflow');
+    return;
+  }
   state.error = false;
-  state.tvm[variable] = round(result.value);
+  state.tvm[variable] = result.value;
   state.cptMode = false;
   state.lastCptTarget = variable;
   if (!setCurrentNumeric(state.tvm[variable])) return;

@@ -26,8 +26,9 @@ test('computes mortgage PMT via button handler and updates C/Y with P/Y', () => 
   ui.pressKey('CPT');
   ui.pressKey('PMT');
 
-  assert.equal(ui.display.textContent, '-1199.1010503055');
-  assert.ok(Math.abs(Number(ui.display.textContent) - (-1199.1010503)) < 1e-7);
+  assert.equal(ui.display.textContent, '-1199.10105');
+  const savedPmt = JSON.parse(ui.storageData.get('financekey_tvm_registers')).PMT;
+  assert.ok(Math.abs(savedPmt - (-1199.1010503055)) < 1e-10);
   assert.match(ui.stored.textContent, /\bP\/Y=12\b/);
   assert.match(ui.stored.textContent, /\bC\/Y=12\b/);
 });
@@ -58,7 +59,9 @@ test('BGN mode changes the computed TVM result', () => {
   const bgnPayment = ui.display.textContent;
 
   assert.notEqual(bgnPayment, endPayment);
-  assert.equal(bgnPayment, '-1193.1353734383');
+  assert.equal(bgnPayment, '-1193.135373');
+  const savedBgnPmt = JSON.parse(ui.storageData.get('financekey_tvm_registers')).PMT;
+  assert.ok(Math.abs(savedBgnPmt - (-1193.1353734383)) < 1e-10);
 });
 
 test('C/Y can be set independently, persists, and survives CLR TVM', () => {
@@ -78,13 +81,14 @@ test('C/Y can be set independently, persists, and survives CLR TVM', () => {
   ui.pressKey('CPT');
   ui.pressKey('PMT');
 
-  assert.equal(ui.display.textContent, '-639.8066236767');
+  assert.equal(ui.display.textContent, '-639.8066237');
   assert.match(ui.stored.textContent, /\bP\/Y=12\b/);
   assert.match(ui.stored.textContent, /\bC\/Y=2\b/);
 
   const savedRaw = ui.storageData.get('financekey_tvm_registers');
   assert.ok(savedRaw);
   assert.equal(JSON.parse(savedRaw).CY, 2);
+  assert.ok(Math.abs(JSON.parse(savedRaw).PMT - (-639.8066236767)) < 1e-10);
 
   // Reload in a fresh context with saved localStorage
   const reloaded = createHarness({ financekey_tvm_registers: savedRaw });
