@@ -75,6 +75,13 @@ Pressing `2ND` `PMT` (`BGN`) toggles between end-of-period payments (`BGN=OFF`, 
 
 Keyboard shortcuts are ignored when a modifier key (`Ctrl`, `Alt`, `Meta`) is held or when focus is inside an editable form field.
 
+## Accessibility
+
+- **Key Labeling & Toggle State**: Every keypad button uses `type="button"` and an explicit `aria-label` describing both its primary and `2ND` functions (for example, `PV, second function AMORT`), with decorative visual label spans marked `aria-hidden="true"`. `2ND` and `INV` expose `aria-pressed` state.
+- **Screen-Reader Output**: A polite live region (`#srAnnouncement`) announces calculation results, `CPT` computations, errors, mode changes, and worksheet row navigation without announcing every digit keystroke, while `#annunciatorStatus` exposes active display indicators (`2ND`, `BGN`, `INV`, `HYP`, `COMPUTE`).
+- **Focus, Motion & Contrast**: High-contrast `:focus-visible` outlines follow DOM tab order across the keypad, transitions and press transforms honor `prefers-reduced-motion: reduce`, and keypad/LCD color pairings meet WCAG AA contrast ratios.
+- **Responsive Layout**: Fits `320px`, `375px`, and `768px` viewports without horizontal scrolling, keeps tap targets at least `44×44` CSS px across all breakpoints, and scales long display values (`1.219326221E15`, `MIRR= 12.3456789`) to fit within the LCD.
+
 ## Running Locally
 
 Serve the repository root with any static file server:
@@ -128,7 +135,8 @@ This runs `node --test tests/*.test.js` across the calculation libraries and the
 │   ├── ui-tvm.test.js           # Fake-DOM TVM keypad integration tests
 │   ├── ui-worksheets.test.js    # Fake-DOM CF/NPV/IRR/DATA/STAT worksheet tests
 │   ├── ui-finance-worksheets.test.js # Fake-DOM financial worksheet tests
-│   └── ui-keypad.test.js        # Fake-DOM keypad & keyboard QA tests
+│   ├── ui-keypad.test.js        # Fake-DOM keypad & keyboard QA tests
+│   └── a11y.test.js             # Accessibility markup, live-region, and WCAG AA contrast tests
 └── .github/workflows/
     ├── test.yml                 # Runs npm test on pull requests and pushes to main
     └── static.yml               # Runs npm test on Node 22 and deploys _site to gh-pages on push to main

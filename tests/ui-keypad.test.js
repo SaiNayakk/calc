@@ -119,8 +119,8 @@ function createHarness(initialStorage = {}) {
     const attrs = parseAttributes(bMatch[1]);
     const inner = bMatch[2];
     const btn = makeElement('button', attrs);
-    const primaryMatch = inner.match(/<span class="label-primary">([\s\S]*?)<\/span>/);
-    const secondaryMatch = inner.match(/<span class="label-secondary">([\s\S]*?)<\/span>/);
+    const primaryMatch = inner.match(/<span\b[^>]*class="label-primary"[^>]*>([\s\S]*?)<\/span>/);
+    const secondaryMatch = inner.match(/<span\b[^>]*class="label-secondary"[^>]*>([\s\S]*?)<\/span>/);
     btn.primaryLabel = primaryMatch ? primaryMatch[1].replace(/<[^>]+>/g, '').trim() : '';
     btn.secondaryLabel = secondaryMatch ? secondaryMatch[1].replace(/<[^>]+>/g, '').trim() : '';
     buttons.push(btn);
