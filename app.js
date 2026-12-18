@@ -15,7 +15,8 @@ const state = {
   inv: false,
   hyp: false,
   cptMode: false,
-  tvm: { N: 0, IY: 0, PV: 0, PMT: 0, FV: 0, PY: 1, BGN: false },
+  error: false,
+  tvm: { N: 0, IY: 0, PV: 0, PMT: 0, FV: 0, PY: 1, CY: 1, BGN: false },
   cashflows: [],
   lastCptTarget: null,
   lastAnswer: 0,
@@ -46,6 +47,11 @@ function loadTVM() {
               state.tvm[key] = parsed[key];
             }
           }
+          if (typeof parsed.CY === 'number' && Number.isFinite(parsed.CY) && parsed.CY > 0) {
+            state.tvm.CY = parsed.CY;
+          } else {
+            state.tvm.CY = state.tvm.PY;
+          }
           if (typeof parsed.BGN === 'boolean') {
             state.tvm.BGN = parsed.BGN;
           }
@@ -73,9 +79,18 @@ function updateAnnunciators() {
 
 function updateDisplay() {
   displayEl.textContent = state.current;
-  storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
+  storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
   modeEl.textContent = `Mode: ${state.mode}`;
   updateAnnunciators();
+}
+
+function clearError() {
+  if (!state.error) return;
+  state.error = false;
+  state.current = '0';
+  state.waitingForOperand = false;
+  setStatus('Ready');
+  updateDisplay();
 }
 
 function setStatus(message) {
@@ -112,6 +127,7 @@ function clearAll() {
   state.stats = [];
   state.lastCptTarget = null;
   state.cptMode = false;
+  state.error = false;
   state.inv = false;
   state.hyp = false;
   const invKeyEl = document.getElementById('invKey');
@@ -128,7 +144,16 @@ function clearEntry() {
 }
 
 function clearTVM() {
-  state.tvm = { N: 0, IY: 0, PV: 0, PMT: 0, FV: 0, PY: state.tvm.PY, BGN: state.tvm.BGN };
+  state.tvm = {
+    N: 0,
+    IY: 0,
+    PV: 0,
+    PMT: 0,
+    FV: 0,
+    PY: state.tvm.PY,
+    CY: state.tvm.CY,
+    BGN: state.tvm.BGN,
+  };
   saveTVM();
   setStatus('TVM cleared');
   updateDisplay();
@@ -153,9 +178,19 @@ function toggleBGN() {
 function setPaymentPerYear() {
   const value = parseFloat(state.current);
   state.tvm.PY = Number.isFinite(value) && value > 0 ? value : 1;
+  state.tvm.CY = state.tvm.PY;
   state.waitingForOperand = true;
   saveTVM();
-  setStatus(`P/Y set to ${state.tvm.PY}`);
+  setStatus(`P/Y and C/Y set to ${state.tvm.PY}`);
+  updateDisplay();
+}
+
+function setCompoundingPerYear() {
+  const value = parseFloat(state.current);
+  state.tvm.CY = Number.isFinite(value) && value > 0 ? value : state.tvm.PY;
+  state.waitingForOperand = true;
+  saveTVM();
+  setStatus(`C/Y set to ${state.tvm.CY}`);
   updateDisplay();
 }
 
@@ -353,6 +388,7 @@ function setTVMVariable(variable) {
   state.mode = 'TVM';
   const value = parseFloat(state.current);
   state.tvm[variable] = round(value);
+  state.cptMode = false;
   state.lastCptTarget = variable;
   state.waitingForOperand = true;
   saveTVM();
@@ -361,34 +397,23 @@ function setTVMVariable(variable) {
 }
 
 function computeTVMTarget(variable) {
-  const { N, IY, PV, PMT, FV } = state.tvm;
-  const i = IY / 100;
-  let result = state.tvm[variable];
-  try {
-    if (variable === 'FV') {
-      if (i === 0) result = PV + PMT * N;
-      else result = PV * Math.pow(1 + i, N) + PMT * (Math.pow(1 + i, N) - 1) / i;
-    }
-    if (variable === 'PV') {
-      if (i === 0) result = FV - PMT * N;
-      else result = (FV - PMT * (Math.pow(1 + i, N) - 1) / i) / Math.pow(1 + i, N);
-    }
-    if (variable === 'N') {
-      result = Math.log((PMT / i + FV) / (PMT / i + PV)) / Math.log(1 + i);
-    }
-    if (variable === 'IY') {
-      result = 100 * (Math.pow((FV - PMT / i) / (PV - PMT / i), 1 / N) - 1);
-    }
-    if (variable === 'PMT') {
-      if (i === 0) result = (FV - PV) / N;
-      else result = (FV - PV * Math.pow(1 + i, N)) * i / (Math.pow(1 + i, N) - 1);
-    }
-  } catch (error) {
-    result = 0;
+  const result = FinanceKey.tvm.solve(variable, state.tvm);
+  if (result.error) {
+    state.error = true;
+    state.cptMode = false;
+    state.lastCptTarget = null;
+    state.current = 'Error';
+    state.waitingForOperand = true;
+    setStatus(result.error);
+    updateDisplay();
+    return;
   }
-  state.tvm[variable] = round(result);
+  state.error = false;
+  state.tvm[variable] = round(result.value);
   state.cptMode = false;
+  state.lastCptTarget = variable;
   state.current = String(state.tvm[variable]);
+  state.waitingForOperand = true;
   saveTVM();
   setStatus(`Computed ${variable}`);
   updateDisplay();
@@ -575,6 +600,9 @@ function handleSystem(command) {
     case 'py':
       setPaymentPerYear();
       break;
+    case 'cy':
+      setCompoundingPerYear();
+      break;
     case 'ans':
       recallAnswer();
       break;
@@ -611,6 +639,7 @@ function toggleHyp() {
 }
 
 function handleControl(action, value) {
+  clearError();
   if (action === 'digit') return inputDigit(value);
   if (action === 'decimal') return inputDecimal();
   if (action === 'sign') return toggleSign();
@@ -635,9 +664,12 @@ function handleControl(action, value) {
       case 'pmt':
       case 'fv':
       case 'py':
+      case 'cy':
         if (value === 'py') {
           setPaymentPerYear();
-        } else if (state.lastCptTarget === null && state.mode === 'TVM' && state.waitingForOperand) {
+        } else if (value === 'cy') {
+          setCompoundingPerYear();
+        } else if (state.cptMode && state.mode === 'TVM' && state.waitingForOperand) {
           computeTVMTarget(value.toUpperCase());
         } else {
           setTVMVariable(value.toUpperCase());
@@ -720,21 +752,27 @@ window.addEventListener('keydown', (event) => {
 
   if (key >= '0' && key <= '9') {
     event.preventDefault();
+    clearError();
     inputDigit(key);
   } else if (key === '.') {
     event.preventDefault();
+    clearError();
     inputDecimal();
   } else if (key === '+' || key === '-' || key === '*' || key === '/') {
     event.preventDefault();
+    clearError();
     applyOperator(key);
   } else if (key === 'Enter' || key === '=') {
     event.preventDefault();
+    clearError();
     handleEquals();
   } else if (key === 'Backspace') {
     event.preventDefault();
+    clearError();
     backspace();
   } else if (key === 'Escape') {
     event.preventDefault();
+    clearError();
     clearAll();
   }
 });
