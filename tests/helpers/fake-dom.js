@@ -63,6 +63,7 @@ function makeClassList(initial = []) {
 
 function makeElement(tagName, attrs = {}) {
   const listeners = new Map();
+  const attributes = new Map(Object.entries(attrs));
   const dataset = {};
   for (const [k, v] of Object.entries(attrs)) {
     if (k.startsWith('data-')) {
@@ -75,6 +76,15 @@ function makeElement(tagName, attrs = {}) {
     dataset,
     textContent: '',
     classList: makeClassList((attrs.class || '').split(/\s+/).filter(Boolean)),
+    getAttribute(name) {
+      return attributes.has(name) ? attributes.get(name) : null;
+    },
+    setAttribute(name, value) {
+      attributes.set(name, String(value));
+    },
+    hasAttribute(name) {
+      return attributes.has(name);
+    },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
@@ -107,6 +117,8 @@ function createHarness(initialStorage = {}) {
     'ann-inv',
     'ann-hyp',
     'ann-cpt',
+    'srAnnouncement',
+    'annunciatorStatus',
   ]) {
     byId.set(id, makeElement('div', { id }));
   }
@@ -117,8 +129,8 @@ function createHarness(initialStorage = {}) {
     const attrs = parseAttributes(bMatch[1]);
     const inner = bMatch[2];
     const btn = makeElement('button', attrs);
-    const primaryMatch = inner.match(/<span class="label-primary">([\s\S]*?)<\/span>/);
-    const secondaryMatch = inner.match(/<span class="label-secondary">([\s\S]*?)<\/span>/);
+    const primaryMatch = inner.match(/<span\b[^>]*class="label-primary"[^>]*>([\s\S]*?)<\/span>/);
+    const secondaryMatch = inner.match(/<span\b[^>]*class="label-secondary"[^>]*>([\s\S]*?)<\/span>/);
     btn.primaryLabel = primaryMatch ? primaryMatch[1].replace(/<[^>]+>/g, '').trim() : '';
     btn.secondaryLabel = secondaryMatch ? secondaryMatch[1].replace(/<[^>]+>/g, '').trim() : '';
     buttons.push(btn);
@@ -325,6 +337,10 @@ function createHarness(initialStorage = {}) {
     annBgn: byId.get('ann-bgn'),
     annCpt: byId.get('ann-cpt'),
     ann2nd: byId.get('ann-2nd'),
+    secondKey: byId.get('secondKey'),
+    invKey: byId.get('invKey'),
+    announcement: byId.get('srAnnouncement'),
+    annunciatorStatus: byId.get('annunciatorStatus'),
     pressKey,
     enterNumber,
     pressKeyboard,
