@@ -219,6 +219,12 @@ function formatScientific(value) {
   return `${sign}${mantissa}E${exp}`;
 }
 
+function tvmSummary() {
+  const t = state.tvm;
+  const f = formatDisplayNumber;
+  return `N=${f(t.N)} I/Y=${f(t.IY)} PV=${f(t.PV)} PMT=${f(t.PMT)} FV=${f(t.FV)} P/Y=${f(t.PY)} C/Y=${f(t.CY)} BGN=${t.BGN ? 'ON' : 'OFF'}`;
+}
+
 function formatDisplayNumber(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return 'Error';
@@ -320,7 +326,7 @@ function updateDisplay() {
   if (state.pendingReset) {
     displayEl.textContent = 'RST ?';
     displayEl.classList.remove('worksheet-display');
-    storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
+    storedEl.textContent = tvmSummary();
     modeEl.textContent = 'Mode: RESET';
     updateAnnunciators();
     return;
@@ -334,7 +340,7 @@ function updateDisplay() {
       storedEl.textContent = `${errCtx.def.title} Row ${state.worksheet.rowIndex + 1}/${errCtx.rows.length}`;
       modeEl.textContent = `Mode: ${errCtx.def.title}`;
     } else {
-      storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
+      storedEl.textContent = tvmSummary();
       modeEl.textContent = `Mode: ${state.mode}`;
     }
   } else if (ctx) {
@@ -356,7 +362,7 @@ function updateDisplay() {
     }
     displayEl.textContent = state.current;
     displayEl.classList.remove('worksheet-display');
-    storedEl.textContent = `N=${state.tvm.N} I/Y=${state.tvm.IY} PV=${state.tvm.PV} PMT=${state.tvm.PMT} FV=${state.tvm.FV} P/Y=${state.tvm.PY} C/Y=${state.tvm.CY} BGN=${state.tvm.BGN ? 'ON' : 'OFF'}`;
+    storedEl.textContent = tvmSummary();
     modeEl.textContent = `Mode: ${state.mode}`;
   }
   updateAnnunciators();

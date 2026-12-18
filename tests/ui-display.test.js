@@ -212,3 +212,14 @@ test('worksheet values render in scientific notation and store unrounded small v
   ui.pressKey('CPT');
   assert.equal(ui.display.textContent, 'FC= -0.001');
 });
+
+test('stored TVM summary line uses the display formatter', () => {
+  const ui = createHarness();
+  ui.enterNumber('360'); ui.pressKey('N');
+  ui.enterNumber('6'); ui.pressKey('I/Y');
+  ui.enterNumber('12'); ui.pressKey('P/Y');
+  ui.enterNumber('200000'); ui.pressKey('PV');
+  ui.enterNumber('0'); ui.pressKey('FV');
+  ui.pressKey('CPT'); ui.pressKey('PMT');
+  assert.match(ui.stored.textContent, /PMT=-1199\.10105 /);
+});
